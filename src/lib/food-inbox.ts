@@ -105,7 +105,7 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 	const [logged, sources] = await Promise.all([
 		supabasePublic
 			.from('restaurant_places')
-			.select('id, name, cuisines, neighborhood, city, lat, lng, trip, visit_count')
+			.select('id, name, cuisines, neighborhood, city, lat, lng, trip, visit_count, on_to_try')
 			.gte('lat', box.south)
 			.lte('lat', box.north)
 			.gte('lng', box.west)
@@ -131,7 +131,7 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 		return {
 			kind: 'logged',
 			distance: meters(point, p),
-			label: p.visit_count > 0 ? `${p.visit_count} visit${p.visit_count === 1 ? '' : 's'}` : 'to try',
+			label: p.visit_count > 0 ? `${p.visit_count} visit${p.visit_count === 1 ? '' : 's'}` : p.on_to_try ? 'to try' : 'no visits',
 			place: {
 				id: p.id,
 				name: p.name,
