@@ -22,7 +22,7 @@
 //      each, ends on track vertices, none tiny), since `line-offset` is constant
 //      per feature.
 
-const SAME_TRACK = 15; // any parallel track this close shares the bundle
+let SAME_TRACK = 15; // any parallel track this close shares the bundle (opts.sameTrack)
 
 const SHARED = 45; // further than that, only if truly parallel (side-by-side tunnels)
 
@@ -32,7 +32,7 @@ const CURVE_GAP = 60; // ...with the next such vertex if it is within this many 
 
 const CURVE_TURN = 15; // ...and the run counts as a curve once it turns this much in total
 
-const MERGE = 30; // bundle mates' tracks this close draw on one centerline...
+let MERGE = 30; // bundle mates' tracks this close draw on one centerline (opts.merge)...
 
 const MERGE_END = 50; // ...and pull less and less out to this (the neighbor search's reach)
 
@@ -124,9 +124,16 @@ function curves(pts, acc, gap) {
 // left/right per straight against this fixed axis instead of per group (step
 // 3) — right for octilinear schematic track, which never winds across it.
 // opts.curveGap: overrides CURVE_GAP.
+// opts.sameTrack / opts.merge: override SAME_TRACK and MERGE. On real per-track
+// geometry (OSM) a trunk's local and express rails run 10-25 m apart, and
+// further round an island platform; at 15 m they fell into separate bundles
+// and the B/D crossed the A/C at 59 St.
 // `orders` overrides `order` for one bundle, keyed by its services sorted and
 // comma-joined ("B,D,F,M"), where the global order would cross a line over.
-export function sectionLines(lines, order, { ease: easeLen = STATION_EASE, smooth = false, axis = null, curveGap = CURVE_GAP, orders = {} } = {}) {
+export function sectionLines(lines, order, { ease: easeLen = STATION_EASE, smooth = false, axis = null, curveGap = CURVE_GAP, orders = {}, sameTrack = 15, merge = 30 } = {}) {
+  SAME_TRACK = sameTrack;
+  MERGE = merge;
+
   const L = lines.map((line) => {
     const acc = cumulative(line.pts), total = acc[acc.length - 1];
     // straights: the gaps between curves

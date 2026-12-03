@@ -228,3 +228,4 @@ wiki across every iteration, even reverted ones).
 2026-11-25 — added 0043 (iCloud Photos on Windows), from the food photo inbox.
 2026-11-25 — Daily Letterboxd watchlist sync: scrape the watchlist pages, slug → TMDB id from the film page, Letterboxd owns the films it lists (0042).
 2026-11-26 — list "Add a film" results were unstyled: scoped CSS never reaches createElement nodes; use `:global()` under a scoped parent (0044).
+2026-12-03 — Subway map track now comes from OSM route relations instead of GTFS shapes; don't pin OSM slices to stops, bundle at 40 m (0031).

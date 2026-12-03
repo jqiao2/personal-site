@@ -15,6 +15,32 @@ between the projections of its two stops (pick the shortest valid slice; reject
 slices > 2.5× the direct distance, which went round a loop). Douglas–Peucker at
 2 m keeps curves in ~130 KB.
 
+## Track comes from OpenStreetMap, not GTFS shapes (2026-12-03)
+GTFS `shapes.txt` is a drawn approximation: under the East River, in Brooklyn
+Heights and round 57 St it ran 30-65 m off the real tunnels, and one shape
+stood in for all four tracks of a trunk. OSM's `route=subway` relations
+(network `NYC Subway` / `Staten Island Railway`, one per service, direction
+and variant, `ref` = the bullet; diamonds are `<6>`) list the surveyed rail
+ways, local and express each their own. The generator chains a relation's
+non-platform ways end to end (consecutive ways share a node; a hole starts a
+new run, never a chord), maps the ref to the GTFS route id, and slices those
+first, GTFS shapes only as fallback (0 used at the switch). Same idea as
+anita.garden/noritetsu, which draws OSM ways directly.
+
+- Overpass (`out geom`) is the default source, but overpass-api.de and
+  Geofabrik reset connections from the cloud sandbox and both mirrors were
+  down. BBBike's NewYork.osm.pbf worked: `scripts/subway-osm-from-pbf.py`
+  (pyosmium) writes the same JSON, passed as `SUBWAY_OSM=`.
+- **Don't pin OSM slices to the GTFS stop point.** A stop is a platform's
+  center, 10-20 m off the rails; pinning kinked every line at every station.
+  GTFS slices still pin (their shapes pass through the stop).
+- **Bundle wider on real track.** Local and express rails sit 10-25 m apart
+  (more round an island platform). With `SAME_TRACK` 15 the A/C and B/D fell
+  into separate bundles on CPW and crossed at 59 St. The geo map passes
+  `sameTrack: 40, merge: 45`; the diagram keeps 15/30.
+- Where services really change track (the N from the express to the 60 St
+  tunnel at 57 St–7 Av) the lines now show it; that is the data, not a bug.
+
 ## Match each segment end to the stop that service *really* calls at
 Name matching alone puts a schematic "Fulton St" or "Wall St" on another line's
 platform, and the slice then starts 200 m off — stubs and gaps everywhere.
