@@ -185,3 +185,13 @@ per straight" above), or neighbors land on opposite sides.
 - To debug geometry, plot the generated lines with `svc a-b o=` labels to an SVG
   and screenshot it with Playwright — far faster than reading the map without
   glyphs (the local `.env` has no MapTiler key).
+
+## Logging a ride station to station (2026-12-03)
+
+Click a station, then the one ridden to: `src/scripts/subway-ride.ts` offers every
+line with track between them (Dijkstra in miles over that line's segments) and
+"Log ride" marks the whole run plus both ends in one batched POST
+(`{ kind, refs, on }`). Emulates anita.garden/noritetsu's pick-two-stops flow.
+Subway rides are per service; regional rides are per **railroad**, because the
+regional generator hands shared trunk track to one line only (the Ronkonkoma
+line's own segments stop at Hicksville), so a per-line graph can't reach Jamaica.

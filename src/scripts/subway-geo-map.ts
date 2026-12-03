@@ -23,7 +23,15 @@ maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 type Marks = { st: Record<string, 1>; seg: Record<string, 1> };
 
+/** The ride being picked: the segments it covers and its end stations. */
+type RidePick = { segs: string[]; sts: (number | string)[] };
+
 const on: maplibregl.ExpressionSpecification = ['boolean', ['feature-state', 'on'], false];
+
+// the ride being picked (subway-ride.ts): its track drawn bright over everything, its ends ringed
+const picked: maplibregl.ExpressionSpecification = ['boolean', ['feature-state', 'pick'], false];
+
+const PICK = '#d9b45a'; // the page's gold
 
 // Unridden track is the service color faded into the (dark) ground, as the
 // diagram fades it into its pale one. An opaque color rather than line-opacity:
@@ -142,7 +150,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	map.touchZoomRotate.disableRotation();
 	map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
 
-	let loaded = false, pending: Marks | null = null;
+	let loaded = false, pending: Marks | null = null, pick: RidePick = { segs: [], sts: [] };
 
 	map.on('load', () => {
 		// tolerance 0: the tiler otherwise simplifies per zoom and drops features that
@@ -194,6 +202,24 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 9, 'line-offset': offset },
 		});
 
+		// the ride being picked, over every line: a pale casing, then the line at full color
+		for (const src of ['rr', 'seg']) {
+			map.addLayer({
+				id: src + '-pick-casing',
+				type: 'line',
+				source: src,
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+				paint: { 'line-color': PICK, 'line-opacity': ['case', picked, 1, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 6, 13, 8, 16, 11], 'line-offset': offset },
+			});
+			map.addLayer({
+				id: src + '-pick',
+				type: 'line',
+				source: src,
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+				paint: { 'line-color': ['get', 'color'], 'line-opacity': ['case', picked, 1, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 13, 3.8, 16, 5.6], 'line-offset': offset },
+			});
+		}
+
 		// a complex's platforms joined by a walkway, drawn like the markers it links
 		map.addSource('link', { type: 'geojson', data: linkGeoJSON(), promoteId: 'id' });
 
@@ -218,10 +244,10 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			source: 'rr-st',
 			minzoom: 9,
 			paint: {
-				'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 16, 5.5],
+				'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, ['case', picked, 4, 1.8], 16, ['case', picked, 8, 5.5]],
 				'circle-color': ['case', on, INK, t.land],
-				'circle-stroke-color': ['case', on, INK, EDGE],
-				'circle-stroke-width': 1.2,
+				'circle-stroke-color': ['case', picked, PICK, on, INK, EDGE],
+				'circle-stroke-width': ['case', picked, 3, 1.2],
 			},
 		});
 
@@ -232,8 +258,8 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			paint: {
 				'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['>', ['get', 'n'], 2], 3.2, 2.4], 16, ['case', ['>', ['get', 'n'], 2], 8, 6]],
 				'circle-color': ['case', on, INK, t.land],
-				'circle-stroke-color': ['case', on, INK, EDGE],
-				'circle-stroke-width': 1.3,
+				'circle-stroke-color': ['case', picked, PICK, on, INK, EDGE],
+				'circle-stroke-width': ['case', picked, 3, 1.3],
 			},
 		});
 
@@ -339,7 +365,29 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			map.setFeatureState({ source: 'st', id: Number(id) }, { on: true });
 			map.setFeatureState({ source: 'link', id: Number(id) }, { on: true });
 		}
+
+		paintPick();
 	}
 
-	return { show, resize: () => map.resize() };
+	// feature-state merges, so `pick` sits beside `on` and show() clearing both puts it back
+	function paintPick() {
+		for (const id of pick.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { pick: true });
+
+		for (const id of pick.sts) map.setFeatureState(RR_ST_IDS.has(String(id)) ? { source: 'rr-st', id } : { source: 'st', id: Number(id) }, { pick: true });
+	}
+
+	/** Light up the ride being picked: its segments and its end stations. */
+	function preview(segs: string[], sts: (number | string)[]) {
+		if (loaded) {
+			for (const id of pick.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { pick: false });
+
+			for (const id of pick.sts) map.setFeatureState(RR_ST_IDS.has(String(id)) ? { source: 'rr-st', id } : { source: 'st', id: Number(id) }, { pick: false });
+		}
+
+		pick = { segs, sts };
+
+		if (loaded) paintPick();
+	}
+
+	return { show, preview, resize: () => map.resize() };
 }

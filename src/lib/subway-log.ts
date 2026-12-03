@@ -21,10 +21,11 @@ export async function getMarks(): Promise<SubwayMarks> {
 	};
 }
 
-export async function setMark(kind: MarkKind, ref: string, on: boolean): Promise<void> {
+/** Mark or unmark one or more ids of one kind, in one statement. */
+export async function setMarks(kind: MarkKind, refs: string[], on: boolean): Promise<void> {
 	const { error } = on
-		? await supabaseAdmin.from('subway_marks').upsert({ kind, ref }, { onConflict: 'kind,ref', ignoreDuplicates: true })
-		: await supabaseAdmin.from('subway_marks').delete().eq('kind', kind).eq('ref', ref);
+		? await supabaseAdmin.from('subway_marks').upsert(refs.map((ref) => ({ kind, ref })), { onConflict: 'kind,ref', ignoreDuplicates: true })
+		: await supabaseAdmin.from('subway_marks').delete().eq('kind', kind).in('ref', refs);
 
 	if (error) throw new Error(error.message);
 }
