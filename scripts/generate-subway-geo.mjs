@@ -2,6 +2,8 @@
 // so /subway's Map view can draw the same stations and segments (same ids, so
 // the same saved log) where the tunnels and tracks actually run.
 // Run with: node scripts/generate-subway-geo.mjs   (needs `unzip` on PATH)
+// When the public Overpass servers are down, build the OSM routes from an extract
+// instead: scripts/subway-osm-from-pbf.py, then SUBWAY_OSM=<its json> node ...
 //
 // 1-2. Stations. MTA Subway Stations (data.ny.gov 39hk-dx4f) has every GTFS stop
 //      with its daytime routes. The schematic has no stop ids, so each station is
@@ -9,7 +11,12 @@
 //      the schematic predicts it — the schematic is km off outside Manhattan, so
 //      position only breaks same-name ties (the three "145 St"s).
 // 3-4. Track. GTFS stop_times say which stops each service really calls at; a
-//      segment is its service's shape (shapes.txt) sliced between those two stops.
+//      segment is its service's track sliced between those two stops. The track is
+//      OpenStreetMap's route relation for the service: its member ways are the
+//      surveyed rails themselves, local and express tracks each their own way, so
+//      a line follows the real curve into every station and junction. GTFS
+//      shapes.txt (hand-drawn, often a straight chord between stops) is only a
+//      fallback for a segment OSM can't cover.
 // 5.   One station marker per platform used, joined by a link within a complex.
 // 6.   Side-by-side slots come from which services really share each stretch,
 //      worked out along the line so a change shifts gradually (subway-bundles.mjs).
@@ -147,11 +154,80 @@ execFileSync("unzip", ["-o", "-q", zip, "shapes.txt", "stops.txt", "trips.txt", 
 
 const rows = (f) => fs.readFileSync(path.join(dir, f), "utf8").split(/\r?\n/).slice(1).filter(Boolean).map((l) => l.split(","));
 
-const tracks = new Map(); // shape_id -> { route, pts: [[x, y]] }  (ids look like "A..N55R", "GS.N01R")
+const gtfsTracks = new Map(); // shape_id -> { route, pts: [[x, y]] }  (ids look like "A..N55R", "GS.N01R")
 
 for (const [id, , lat, lon] of rows("shapes.txt")) {
-  if (!tracks.has(id)) tracks.set(id, { route: id.split(".")[0], pts: [] });
-  tracks.get(id).pts.push([X(+lon), Y(+lat)]);
+  if (!gtfsTracks.has(id)) gtfsTracks.set(id, { route: id.split(".")[0], pts: [] });
+  gtfsTracks.get(id).pts.push([X(+lon), Y(+lat)]);
+}
+
+// ---- 3b. OpenStreetMap: every service's route relations, as track ----
+// One relation per service, direction and variant ("A Train (late nights): ..."),
+// each listing the rail ways it runs over in order (platforms ride along with
+// role "platform" and are skipped). Its ref is the bullet; the GTFS route id is
+// what routesOf() and the borrow test speak, so the diamonds and the three
+// shuttles are renamed to theirs.
+const OSM_QUERY = `[out:json][timeout:180];
+rel["type"="route"]["route"="subway"]["network"~"^(NYC Subway|Staten Island Railway)$"](40.45,-74.3,40.95,-73.65);
+out geom;`;
+
+async function osmRoutes() {
+  if (process.env.SUBWAY_OSM) return JSON.parse(fs.readFileSync(process.env.SUBWAY_OSM, "utf8")).elements;
+
+  for (const host of ["overpass-api.de", "overpass.private.coffee", "overpass.kumi.systems"]) {
+    try {
+      const res = await fetch(`https://${host}/api/interpreter`, { method: "POST", body: new URLSearchParams({ data: OSM_QUERY }) });
+
+      if (res.ok) return (await res.json()).elements;
+    } catch { /* try the next mirror */ }
+  }
+
+  throw new Error("no Overpass server answered: build the routes from an extract (scripts/subway-osm-from-pbf.py) and pass SUBWAY_OSM");
+}
+
+function gtfsRoute({ ref, name }) {
+  if (ref === "S") return /Franklin/.test(name) ? "FS" : /Rockaway/.test(name) ? "H" : "GS";
+
+  if (ref === "SIR") return "SI";
+
+  return /^<.>$/.test(ref) ? ref[1] + "X" : ref;
+}
+
+// Chain a relation's rail ways end to end. Consecutive ways share a node, so an
+// end matches exactly; the first way is turned to face the second. Where the
+// relation has a hole (a way left out, or listed out of order), the run stops
+// and a new one starts: slicing across a hole would draw a chord.
+const key = (p) => p[0].toFixed(7) + "," + p[1].toFixed(7);
+
+function chain(ways) {
+  const runs = [];
+  let cur = null, single = false; // single: cur is one way, free to turn round
+
+  for (const w of ways) {
+    if (!cur) { cur = w.slice(); single = true; continue; }
+
+    if (single && (key(cur[0]) === key(w[0]) || key(cur[0]) === key(w.at(-1)))) cur.reverse();
+    single = false;
+
+    if (key(cur.at(-1)) === key(w[0])) cur.push(...w.slice(1));
+    else if (key(cur.at(-1)) === key(w.at(-1))) cur.push(...w.slice(0, -1).reverse());
+    else { runs.push(cur); cur = w.slice(); single = true; }
+  }
+
+  if (cur) runs.push(cur);
+
+  return runs;
+}
+
+const tracks = new Map(); // "osm:<relation>:<run>" -> { route, pts: [[x, y]] }
+
+for (const rel of await osmRoutes()) {
+  const ways = rel.members.filter((m) => m.type === "way" && !m.role.startsWith("platform") && m.geometry?.length > 1).map((m) => m.geometry.map((g) => [g.lon, g.lat]));
+  const route = gtfsRoute({ ref: rel.tags.ref, name: rel.tags.name ?? "" });
+
+  chain(ways).forEach((run, i) => {
+    if (run.length > 1) tracks.set(`osm:${rel.id}:${i}`, { route, pts: run.map(([lon, lat]) => [X(lon), Y(lat)]) });
+  });
 }
 
 const gstops = {}; // parent stop id -> { id, name, p: [x, y] }
@@ -243,15 +319,19 @@ function simplify(pts, tol) {
 }
 
 // ---- 4. each segment = its service's track sliced between its two platforms ----
+const fromGtfs = []; // segments OSM couldn't cover, drawn on the GTFS shape
+
 function track(svc, A, B) {
   const direct = Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]);
   const own = routesOf(svc);
   const borrow = Object.keys(routeStops).filter((r) => routeStops[r].has(A.id) && routeStops[r].has(B.id));
 
-  for (const routes of [own, borrow]) {
+  // OSM track first, by the service's own relations, then any that serves both
+  // stops; GTFS shapes only where OSM has nothing between the two.
+  for (const [pool, routes] of [[tracks, own], [tracks, borrow], [gtfsTracks, own], [gtfsTracks, borrow]]) {
     let best = null;
 
-    for (const sh of tracks.values()) {
+    for (const sh of pool.values()) {
       if (!routes.includes(sh.route)) continue;
       const pa = project(sh.pts, A.p), pb = project(sh.pts, B.p);
 
@@ -268,7 +348,9 @@ function track(svc, A, B) {
       if (!best || score < best.score) best = { pts, score };
     }
 
-    if (best) return best.pts;
+    if (best) { if (pool === gtfsTracks) fromGtfs.push(`${svc}: ${A.name} - ${B.name}`);
+
+ return Object.assign(best.pts, { osm: pool === tracks }); }
   }
 
   return null;
@@ -290,10 +372,17 @@ for (const sg of SEGMENTS) {
     pts = [A?.p ?? [X(geo[a][0]), Y(geo[a][1])], B?.p ?? [X(geo[b][0]), Y(geo[b][1])]];
   }
 
-  // pin both ends to the platform itself, so every service meeting there touches it
-  if (A) pts[0] = A.p;
+  // A GTFS shape (or a straight stand-in) is pinned to the platform itself, so every
+  // service meeting there touches it. OSM track is not: the stop's point is a
+  // platform's center, often 10-20 m off the rails, and pinning there put a kink in
+  // every line at every station. The slice already ends on the track beside the
+  // platform; the marker sits at the mean of the ends that meet there (step 6).
+  if (!pts.osm) {
+    if (A) pts[0] = A.p;
 
-  if (B) pts[pts.length - 1] = B.p;
+    if (B) pts[pts.length - 1] = B.p;
+  }
+
   lines.push({ sg, pts: simplify(pts, 0.5), A, B });
 }
 
@@ -305,6 +394,7 @@ for (const sg of SEGMENTS) {
 // the curve onto Houston St.
 const sections = sectionLines(lines, SERVICES.map((s) => s.svc), {
   orders: { "B,D,F,M": ["B", "D", "M", "F"], "A,B,C,D,E,F,M": ["A", "C", "E", "B", "D", "M", "F"] },
+  sameTrack: 40, merge: 45,
 });
 
 // ---- 6. station markers: one dot per platform used, linked within a complex ----
@@ -472,3 +562,5 @@ fs.writeFileSync(
 console.log(`${pairs.length} anchor pairs, ${STATIONS.length} stations; renamed/abbreviated matches:\n` + report.join("\n"));
 
 console.log(`\n${problems.length} segments with no track found (drawn straight):\n` + problems.join("\n"));
+
+console.log(`\n${fromGtfs.length} segments OSM could not cover (drawn on the GTFS shape):\n` + fromGtfs.join("\n"));

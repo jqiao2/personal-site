@@ -29,7 +29,7 @@ const toSets = (st: string[], seg: string[]): Marks => ({
 	seg: Object.fromEntries(seg.map((id) => [id, 1 as const])),
 });
 
-type Payload = { kind: 'station' | 'segment'; ref: string; on: boolean } | { st: string[]; seg: string[] };
+type Payload = { kind: 'station' | 'segment'; ref: string; on: boolean } | { kind: 'station' | 'segment'; refs: string[]; on: boolean } | { st: string[]; seg: string[] };
 
 async function send(method: 'GET' | 'POST' | 'PUT', body?: Payload) {
 	const res = await fetch(API, {
@@ -77,6 +77,11 @@ export async function loadMarks(): Promise<Marks> {
 /** Save one mark (owner only; a visitor's clicks aren't kept). */
 export async function saveMark(kind: 'station' | 'segment', ref: string, on: boolean) {
 	if (isOwner()) await send('POST', { kind, ref, on });
+}
+
+/** Save many marks of one kind in one request: a whole ride (owner only). */
+export async function saveMarks(kind: 'station' | 'segment', refs: string[], on: boolean) {
+	if (isOwner() && refs.length) await send('POST', { kind, refs, on });
 }
 
 /** Replace the whole saved log, after an import (owner only). */
