@@ -41,6 +41,22 @@ anita.garden/noritetsu, which draws OSM ways directly.
 - Where services really change track (the N from the express to the 60 St
   tunnel at 57 St–7 Av) the lines now show it; that is the data, not a bug.
 
+## Regional rail (PATH, NJT, Metro-North, LIRR) — 2026-12-03
+`scripts/generate-regional-rail.mjs` → `src/scripts/regional-rail.js`, logged in
+the same `subway_marks` table (station ids `li:12`, segments `PJ|li:1|li:2`).
+- OSM's commuter relations have almost no stop members (the LIRR Babylon
+  relation lists one; Montauk none). Stations come from each railroad's GTFS
+  instead (NJT rail is mirrored on files.mobilitydatabase.org mdb-509; NJT's own
+  feed needs a login).
+- OSM stop order is useless anyway ("<=>" relations list both directions,
+  branches interleave). Segments come from the track graph: from each station,
+  Dijkstra outward, stopping at the first other station on each path.
+- A station must own **every rail node within ~150 m**, on all tracks. Snapped
+  to one node of one track, the walk passed it on the parallel track and the
+  Harlem line came out at 515 mi. Then redo each hop anchor-to-anchor through
+  the two stations' zones, or lines stop 150 m short of their terminals.
+- The same `sectionLines` bundler fans shared trunks (LIRR into Penn).
+
 ## Match each segment end to the stop that service *really* calls at
 Name matching alone puts a schematic "Fulton St" or "Wall St" on another line's
 platform, and the slice then starts 200 m off — stubs and gaps everywhere.

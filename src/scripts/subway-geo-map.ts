@@ -17,6 +17,7 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import { menuBasemap, SUBWAY_MAP_TOKENS } from '../lib/map-style';
 import { SEGMENTS, STATIONS } from './subway-data.js';
 import { LINES, LINKS, STOPS } from './subway-geo.js';
+import { RR_LINES, RR_SEGS, RR_STATIONS } from './regional-rail.js';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
@@ -76,6 +77,30 @@ function stationGeoJSON() {
 	};
 }
 
+const RR_SEG_IDS = new Set(RR_SEGS.map((sg) => sg.id)), RR_ST_IDS = new Set(RR_STATIONS.map((st) => st.id));
+
+const rrColor = Object.fromEntries(RR_LINES.map((l) => [l.id, l.color]));
+
+function rrLineGeoJSON() {
+	return {
+		type: 'FeatureCollection' as const,
+		features: RR_SEGS.flatMap((sg) =>
+			sg.p.map((piece) => ({
+				type: 'Feature' as const,
+				properties: { id: sg.id, o: piece.o, color: rrColor[sg.l], faded: fade(rrColor[sg.l]) },
+				geometry: { type: 'LineString' as const, coordinates: piece.c },
+			})),
+		),
+	};
+}
+
+function rrStationGeoJSON() {
+	return {
+		type: 'FeatureCollection' as const,
+		features: RR_STATIONS.map((st) => ({ type: 'Feature' as const, properties: { id: st.id, name: st.name }, geometry: { type: 'Point' as const, coordinates: st.c } })),
+	};
+}
+
 function linkGeoJSON() {
 	return {
 		type: 'FeatureCollection' as const,
@@ -90,7 +115,10 @@ function linkGeoJSON() {
 // a slot is a little wider than a line, so neighbors keep a visible gap
 const offset: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'o'], 2.6], 13, ['*', ['get', 'o'], 4], 16, ['*', ['get', 'o'], 6.4]];
 
-export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) => void, onSt: (id: number) => void, onHover: (h: { kind: 'seg'; id: string } | { kind: 'st'; id: number } | null, e: MouseEvent) => void) {
+/** What the cursor is over: a subway segment/station, or a regional one (`rseg`/`rst`). */
+export type GeoHit = { kind: 'seg' | 'rseg' | 'rst'; id: string } | { kind: 'st'; id: number };
+
+export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) => void, onSt: (id: number | string) => void, onHover: (h: GeoHit | null, e: MouseEvent) => void) {
 	const t = SUBWAY_MAP_TOKENS;
 
 	const style = key
@@ -105,7 +133,8 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		style: style as maplibregl.StyleSpecification,
 		bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)],
 		fitBoundsOptions: { padding: 30 },
-		maxBounds: [-74.6, 40.35, -73.4, 41.05],
+		// wide enough for the commuter lines' far ends (Trenton, Montauk, Poughkeepsie)
+		maxBounds: [-75.2, 39.9, -71.6, 42.0],
 		dragRotate: false,
 		pitchWithRotate: false,
 	});
@@ -121,6 +150,30 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		// curve is drawn in vanished and left gaps in the lines
 		map.addSource('seg', { type: 'geojson', data: lineGeoJSON(), promoteId: 'id', tolerance: 0 });
 		map.addSource('st', { type: 'geojson', data: stationGeoJSON(), promoteId: 'id' });
+
+		// PATH, NJ Transit, Metro-North and the LIRR (regional-rail.js), logged like
+		// the subway and drawn the same way, a little thinner, under it.
+		map.addSource('rr', { type: 'geojson', data: rrLineGeoJSON(), promoteId: 'id', tolerance: 0 });
+		map.addSource('rr-st', { type: 'geojson', data: rrStationGeoJSON(), promoteId: 'id' });
+
+		map.addLayer({
+			id: 'rr',
+			type: 'line',
+			source: 'rr',
+			layout: { 'line-cap': 'round', 'line-join': 'round' },
+			paint: {
+				'line-color': ['case', on, ['get', 'color'], ['get', 'faded']],
+				'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', on, 2, 1.4], 13, ['case', on, 3.2, 2.5], 16, ['case', on, 4.8, 4]],
+				'line-offset': offset,
+			},
+		});
+
+		map.addLayer({
+			id: 'rr-hit',
+			type: 'line',
+			source: 'rr',
+			paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 9, 'line-offset': offset },
+		});
 
 		map.addLayer({
 			id: 'seg',
@@ -160,6 +213,19 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		}
 
 		map.addLayer({
+			id: 'rr-st',
+			type: 'circle',
+			source: 'rr-st',
+			minzoom: 9,
+			paint: {
+				'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 16, 5.5],
+				'circle-color': ['case', on, INK, t.land],
+				'circle-stroke-color': ['case', on, INK, EDGE],
+				'circle-stroke-width': 1.2,
+			},
+		});
+
+		map.addLayer({
 			id: 'st',
 			type: 'circle',
 			source: 'st',
@@ -190,6 +256,17 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			});
 		}
 
+		if (key) {
+			map.addLayer({
+				id: 'rr-st-label',
+				type: 'symbol',
+				source: 'rr-st',
+				minzoom: 12,
+				layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 10.5, 'text-anchor': 'left', 'text-offset': [0.8, 0], 'text-optional': true },
+				paint: { 'text-color': '#bdbab3', 'text-halo-color': t.land, 'text-halo-width': 1.5 },
+			});
+		}
+
 		loaded = true;
 
 		if (pending) show(pending);
@@ -205,17 +282,31 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			return { kind: 'st' as const, id: st.properties.id as number };
 		}
 
+		const rst = map.queryRenderedFeatures(box, { layers: ['rr-st'] })[0];
+
+		if (rst) {
+			// SAFETY: rrStationGeoJSON sets `id` to the string station id ("li:12").
+			return { kind: 'rst' as const, id: rst.properties.id as string };
+		}
+
 		const sg = map.queryRenderedFeatures(p, { layers: ['seg-hit'] })[0];
 
-		// SAFETY: lineGeoJSON sets `id` to the string segment id.
-		return sg ? { kind: 'seg' as const, id: sg.properties.id as string } : null;
+		if (sg) {
+			// SAFETY: lineGeoJSON sets `id` to the string segment id.
+			return { kind: 'seg' as const, id: sg.properties.id as string };
+		}
+
+		const rsg = map.queryRenderedFeatures(p, { layers: ['rr-hit'] })[0];
+
+		// SAFETY: rrLineGeoJSON sets `id` to the string segment id ("PJ|li:1|li:2").
+		return rsg ? { kind: 'rseg' as const, id: rsg.properties.id as string } : null;
 	}
 
 	map.on('click', (e) => {
 		if (!loaded) return;
 		const h = hitAt(e.point);
 
-		if (h?.kind === 'st') onSt(h.id);
+		if (h?.kind === 'st' || h?.kind === 'rst') onSt(h.id);
 		else if (h) onSeg(h.id);
 	});
 
@@ -237,10 +328,14 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		map.removeFeatureState({ source: 'seg' });
 		map.removeFeatureState({ source: 'st' });
 		map.removeFeatureState({ source: 'link' });
+		map.removeFeatureState({ source: 'rr' });
+		map.removeFeatureState({ source: 'rr-st' });
 
-		for (const id in marks.seg) map.setFeatureState({ source: 'seg', id }, { on: true });
+		for (const id in marks.seg) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { on: true });
 
 		for (const id in marks.st) {
+			if (RR_ST_IDS.has(id)) { map.setFeatureState({ source: 'rr-st', id }, { on: true }); continue; }
+
 			map.setFeatureState({ source: 'st', id: Number(id) }, { on: true });
 			map.setFeatureState({ source: 'link', id: Number(id) }, { on: true });
 		}

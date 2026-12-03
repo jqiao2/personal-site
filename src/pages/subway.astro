@@ -73,6 +73,14 @@ import SiteHeader from '../components/SiteHeader.astro';
 					<div class="sm-rule"></div>
 					<div id="sm-rows" class="sm-rows"></div>
 					<div class="sm-rule"></div>
+					<div>
+						<div class="sm-title">Regional rail</div>
+						<div id="sm-rr-st" class="sm-tot-st"></div>
+						<div id="sm-rr-sg" class="sm-tot-sg"></div>
+						<div class="sm-tot-pct">PATH, NJ Transit, Metro-North and LIRR, on the Map view</div>
+					</div>
+					<div id="sm-rr-rows" class="sm-rr-rows"></div>
+					<div class="sm-rule"></div>
 					<div class="sm-io">
 						<button id="sm-export">Export JSON</button>
 						<label>
@@ -319,6 +327,30 @@ import SiteHeader from '../components/SiteHeader.astro';
 				height: 100%;
 				border-radius: 2px;
 			}
+			.sm-rr-rows {
+				display: grid;
+				gap: 10px;
+			}
+			.sm-rr-row {
+				display: grid;
+				grid-template-columns: 1fr auto;
+				font: 500 12px Archivo, Arial, sans-serif;
+				color: #ddc9b4;
+			}
+			.sm-rr-row .sm-bar {
+				grid-column: 1 / -1;
+			}
+			.sm-rr-row b {
+				font-weight: 600;
+				color: #f4e8d1;
+			}
+			.sm-chip {
+				display: inline-block;
+				width: 12px;
+				height: 12px;
+				border-radius: 3px;
+				margin-left: 2px;
+			}
 			.sm-io {
 				display: flex;
 				gap: 8px;
@@ -371,6 +403,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { BULLETS } from '../scripts/subway-bullets.js';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveAll, type Marks } from '../scripts/subway-marks';
+			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
 			const SVGNS = 'http://www.w3.org/2000/svg';
@@ -714,6 +747,27 @@ import SiteHeader from '../components/SiteHeader.astro';
 				placeTip([...kids, s.name + (marks.st[s.id] ? ' · visited' : '')], e);
 			}
 
+			// a regional line or station: the line's color chip and its name
+			const rrLine = Object.fromEntries(RR_LINES.map((l) => [l.id, l]));
+
+			const rrSeg = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
+
+			const rrSt = Object.fromEntries(RR_STATIONS.map((st) => [st.id, st]));
+
+			function chip(color: string) {
+				return Object.assign(document.createElement('span'), { className: 'sm-chip', style: 'background:' + color });
+			}
+
+			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
+				const sg = rrSeg[id], ln = rrLine[sg.l];
+				placeTip([chip(ln.color), ln.railroad + ' ' + ln.name + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (marks.seg[id] ? ' · ridden' : '')], e);
+			}
+
+			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
+				const colors = [...new Set(RR_SEGS.filter((sg) => sg.a === id || sg.b === id).map((sg) => rrLine[sg.l].color))];
+				placeTip([...colors.map(chip), rrSt[id].name + (marks.st[id] ? ' · visited' : '')], e);
+			}
+
 			function placeTip(kids: (Node | string)[], e: { clientX: number; clientY: number }) {
 				tipEl.replaceChildren(...kids);
 				// the wrapper, not the svg: in the Map view the svg is hidden
@@ -751,6 +805,44 @@ import SiteHeader from '../components/SiteHeader.astro';
 				rowEls[sv.svc] = { pct, bar: barIn };
 			});
 
+			// regional rail: one row per railroad, in miles like the subway's
+			const RAILROADS = [...new Set(RR_LINES.map((l) => l.railroad))];
+
+			const rrRowEls: Record<string, { pct: HTMLElement; bar: HTMLElement }> = {};
+
+			const rrWrap = document.getElementById('sm-rr-rows')!;
+
+			RAILROADS.forEach((rr) => {
+				const row = Object.assign(document.createElement('div'), { className: 'sm-rr-row' });
+				const pct = document.createElement('b');
+				const bar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
+				const barIn = document.createElement('div');
+				barIn.style.background = RR_LINES.find((l) => l.railroad === rr)!.color;
+				bar.appendChild(barIn);
+				row.append(rr, pct, bar);
+				rrWrap.appendChild(row);
+				rrRowEls[rr] = { pct, bar: barIn };
+			});
+
+			function renderRegional() {
+				const per: Record<string, { t: number; r: number }> = Object.fromEntries(RAILROADS.map((rr) => [rr, { t: 0, r: 0 }]));
+				let total = 0, ridden = 0;
+				RR_SEGS.forEach((sg) => {
+					const p = per[rrLine[sg.l].railroad];
+					p.t += sg.mi; total += sg.mi;
+
+					if (marks.seg[sg.id]) { p.r += sg.mi; ridden += sg.mi; }
+				});
+				RAILROADS.forEach((rr) => {
+					const p = per[rr], pct = p.t ? Math.round((100 * p.r) / p.t) : 0;
+					rrRowEls[rr].pct.textContent = pct + '%';
+					rrRowEls[rr].bar.style.width = pct + '%';
+				});
+				const visited = RR_STATIONS.filter((st) => marks.st[st.id]).length;
+				document.getElementById('sm-rr-st')!.textContent = visited + ' / ' + RR_STATIONS.length + ' stations visited';
+				document.getElementById('sm-rr-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
+			}
+
 			function renderSidebar() {
 				// Counted in miles of real track, so a long express hop outweighs a short local one.
 				const per: Record<string, { t: number; r: number }> = {};
@@ -771,6 +863,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				document.getElementById('sm-tot-st')!.textContent = visited + ' / ' + STATIONS.length + ' stations visited';
 				document.getElementById('sm-tot-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
 				document.getElementById('sm-tot-pct')!.textContent = Math.round((100 * ridden) / total) + '% of the system ridden';
+				renderRegional();
 				geo?.show(marks);
 			}
 
@@ -786,14 +879,18 @@ import SiteHeader from '../components/SiteHeader.astro';
 			function markSeg(id: string) {
 				if (marks.seg[id]) delete marks.seg[id]; else marks.seg[id] = 1;
 				saved(saveMark('segment', id, !!marks.seg[id]));
-				renderSegMark(segEls[id].sg);
+
+				if (segEls[id]) renderSegMark(segEls[id].sg); // a regional segment is on the map only
 				renderSidebar();
 			}
 
-			function markSt(id: number) {
+			function markSt(id: number | string) {
 				if (marks.st[id]) delete marks.st[id]; else marks.st[id] = 1;
 				saved(saveMark('station', String(id), !!marks.st[id]));
-				renderPillMark(stById[id]);
+
+				const pill = stById[Number(id)]; // none for a regional station ("li:12")
+
+				if (pill) renderPillMark(pill);
 				renderSidebar();
 			}
 
@@ -934,7 +1031,13 @@ import SiteHeader from '../components/SiteHeader.astro';
  return; }
 
 				const { mountGeoMap } = await import('../scripts/subway-geo-map');
-				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, markSt, (h, e) => (h?.kind === 'seg' ? showTip(segEls[h.id].sg, e) : h ? showStTip(stById[h.id], e) : hideTip()));
+				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, markSt, (h, e) => {
+					if (!h) hideTip();
+					else if (h.kind === 'seg') showTip(segEls[h.id].sg, e);
+					else if (h.kind === 'st') showStTip(stById[h.id], e);
+					else if (h.kind === 'rseg') showRrTip(h.id, e);
+					else showRrStTip(h.id, e);
+				});
 				geo.show(marks);
 			}
 
