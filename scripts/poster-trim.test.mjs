@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { detectTrim } from './poster-trim.mjs';
 
-/** A w × h RGB poster: noisy beige paper, with an optional flat border. */
-async function scan({ w = 800, h = 1200, border = 0, color = 0, sides = 'tlbr' } = {}) {
+/** A w × h RGB poster: noisy beige paper, with an optional flat border and a calibration strip on the bottom one. */
+async function scan({ w = 800, h = 1200, border = 0, color = 0, sides = 'tlbr', strip = false } = {}) {
 	const px = Buffer.alloc(w * h * 3);
 
 	for (let y = 0; y < h; y++) {
@@ -19,11 +19,13 @@ async function scan({ w = 800, h = 1200, border = 0, color = 0, sides = 'tlbr' }
 				(sides.includes('l') && x < border) ||
 				(sides.includes('r') && x >= w - border);
 
-			const v = inBorder ? color : 120 + ((x * 7 + y * 13) % 90);
+			// a gray-step chart across the middle 40% of the bottom board
+			const inStrip = strip && y >= h - border + 8 && y < h - 8 && x > w * 0.3 && x < w * 0.7;
+			const v = inStrip ? 40 + (Math.floor(x / 20) % 6) * 40 : inBorder ? color : 120 + ((x * 7 + y * 13) % 90);
 
 			px[i] = v;
 			px[i + 1] = v;
-			px[i + 2] = inBorder ? color : v - 20;
+			px[i + 2] = inStrip ? v : inBorder ? color : v - 20;
 		}
 	}
 
@@ -60,6 +62,21 @@ assert.equal(await detectTrim(await scan()), null);
 	const t = await detectTrim(await scan({ border: 500, color: 10, sides: 't' }));
 
 	assert.ok(t.y <= 0.15 + 0.005, String(t.y));
+}
+
+// A calibration strip on the bottom board is cut off with the board.
+{
+	const t = await detectTrim(await scan({ border: 60, color: 8, strip: true }));
+
+	near(t.y + t.h, 1 - 60 / 1200 - 0.004);
+	near(t.x, 60 / 800 + 0.004);
+}
+
+// Dark artwork that fades in (no step) isn't taken for board: only the flat part goes.
+{
+	const t = await detectTrim(await scan({ border: 30, color: 8, sides: 'b' }));
+
+	near(t.y + t.h, 1 - 30 / 1200 - 0.004);
 }
 
 console.log('poster-trim: all passed');
