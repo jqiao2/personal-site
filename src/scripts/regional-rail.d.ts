@@ -1,9 +1,12 @@
 // Types for the auto-generated regional-rail.js (scripts/generate-regional-rail.mjs).
 
-/** A PATH, NJ Transit, Metro-North or LIRR line; `id` is its short code ("NEC"). */
-export type RegionalLine = { id: string; railroad: string; name: string; color: string };
+/**
+ * A PATH, NJ Transit, Metro-North or LIRR line, or a ferry route (`ferry`);
+ * `id` is its short code ("NEC", "FY-ER").
+ */
+export type RegionalLine = { id: string; railroad: string; name: string; color: string; ferry?: true };
 
-/** A station, id "<railroad>:<GTFS stop id>" ("li:12"). */
+/** A station or ferry landing, id "<railroad>:<GTFS stop id>" ("li:12", "fy:87"). */
 export type RegionalStation = { id: string; name: string; c: [number, number] };
 
 /**
