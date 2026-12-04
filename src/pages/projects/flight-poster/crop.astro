@@ -1,0 +1,324 @@
+---
+// Owner-only: frame each flight poster on the 3:4 panel by hand. Pan and zoom
+// one poster at a time, save, move on; saved crops can be reopened and changed.
+// The packer in jqiao2/flight-poster reads them back (tools/pack_library.py).
+// The posters and their preview images get here from the PC that holds them:
+// scripts/flight-poster-crops.mjs upload.
+import Layout from '../../../layouts/Layout.astro';
+import { requireOwner } from '../../../lib/auth';
+import { listCropPosters } from '../../../lib/flight-poster-crops';
+
+export const prerender = false;
+
+if (!(await requireOwner(Astro.cookies))) {
+	return Astro.redirect(`/films/login?redirect=${encodeURIComponent(Astro.url.pathname)}`);
+}
+
+const posters = await listCropPosters();
+
+const sources = [...new Set(posters.map((p) => p.source))].sort();
+---
+
+<Layout title="Crop posters · Flight Poster" wide>
+	<p class="crumb"><a href="/projects/flight-poster/admin">Flight Poster settings</a></p>
+	<h1>Crop posters</h1>
+
+	{
+		posters.length === 0 ? (
+			<p class="meta">
+				No posters yet. On the PC with the posters, run
+				<code>node --env-file=.env scripts/flight-poster-crops.mjs upload &lt;poster-crawler/data&gt;</code>.
+			</p>
+		) : (
+			<div class="pc" data-crop-root>
+				<div class="pc-bar">
+					<p class="pc-progress" data-progress />
+					<div class="pc-filters" role="group" aria-label="Show">
+						<button type="button" data-filter="todo">To do</button>
+						<button type="button" data-filter="done">Done</button>
+						<button type="button" data-filter="all">All</button>
+					</div>
+					<select data-source aria-label="Source">
+						<option value="">All sources</option>
+						{sources.map((s) => <option value={s}>{s}</option>)}
+					</select>
+					<input type="search" data-search placeholder="City, airport or title" aria-label="Search" />
+				</div>
+
+				<section class="pc-editor" data-editor hidden>
+					<div class="pc-frame" data-frame>
+						<img data-image alt="" draggable="false" />
+					</div>
+					<div class="pc-side">
+						<p class="pc-city" data-city />
+						<p class="meta" data-title />
+						<p class="meta" data-status />
+						<label class="pc-zoom">
+							Zoom <span data-zoom-label />
+							<input type="range" data-zoom min="0" max="1" step="0.001" />
+						</label>
+						<div class="pc-row">
+							<button type="button" data-fill title="Fill the frame, centered (F)">Fill</button>
+							<button type="button" data-fit title="Show the whole poster, padded white (W)">Whole poster</button>
+						</div>
+						<div class="pc-row">
+							<button type="button" class="pc-primary" data-save-next title="Enter">Save and next</button>
+							<button type="button" data-save>Save</button>
+						</div>
+						<div class="pc-row">
+							<button type="button" data-prev title="[">← Previous</button>
+							<button type="button" data-next title="]">Next →</button>
+						</div>
+						<div class="pc-row">
+							<label class="pc-check"><input type="checkbox" data-glass-toggle /> E-ink preview</label>
+						</div>
+						<canvas class="pc-glass" data-glass width="300" height="400" hidden></canvas>
+						<div class="pc-row">
+							<button type="button" data-clear title="Forget the saved crop and mark it to do">Clear saved crop</button>
+							<button type="button" data-close title="Esc">Close</button>
+						</div>
+						<p class="meta pc-keys">
+							Drag to pan, scroll or pinch to zoom. Arrow keys nudge, + and − zoom, Enter saves and moves on, [ and ] step
+							through.
+						</p>
+					</div>
+				</section>
+
+				<p class="meta" data-empty hidden>Nothing here.</p>
+				<ul class="pc-grid" data-grid />
+			</div>
+		)
+	}
+</Layout>
+
+<script type="application/json" id="poster-crop-data" set:html={JSON.stringify(posters)} is:inline />
+
+<script>
+	import { startCropEditor } from '../../../scripts/poster-crop';
+
+	const root = document.querySelector<HTMLElement>('[data-crop-root]');
+	const data = document.getElementById('poster-crop-data');
+
+	if (root && data) startCropEditor(root, JSON.parse(data.textContent || '[]'));
+</script>
+
+<style is:global>
+	.pc .meta {
+		color: var(--ink-soft);
+		font-size: 0.9rem;
+		margin: 0.25rem 0;
+	}
+
+	.pc button,
+	.pc select,
+	.pc input[type='search'] {
+		font: inherit;
+		font-size: 0.9rem;
+		background: var(--card);
+		color: var(--fg);
+		border: 1px solid var(--border);
+		padding: 0.25rem 0.6rem;
+	}
+
+	.pc button {
+		cursor: pointer;
+	}
+
+	.pc button:hover {
+		border-color: var(--fg);
+	}
+
+	.pc button[aria-pressed='true'],
+	.pc .pc-primary {
+		background: var(--fg);
+		color: var(--bg);
+		border-color: var(--fg);
+	}
+
+	.pc button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.pc-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.pc-progress {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	.pc-filters {
+		display: flex;
+	}
+
+	.pc-filters button + button {
+		border-left: none;
+	}
+
+	.pc-bar input[type='search'] {
+		flex: 1 1 12rem;
+		max-width: 20rem;
+	}
+
+	.pc-editor {
+		display: grid;
+		grid-template-columns: auto minmax(14rem, 22rem);
+		align-items: start;
+		gap: 1.25rem;
+		margin-bottom: 1.5rem;
+		padding-bottom: 1.5rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.pc-editor[hidden] {
+		display: none;
+	}
+
+	.pc-frame {
+		position: relative;
+		height: min(78vh, 760px);
+		aspect-ratio: 3 / 4;
+		overflow: hidden;
+		background: #fff;
+		outline: 1px solid var(--border);
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+	}
+
+	.pc-frame.is-dragging {
+		cursor: grabbing;
+	}
+
+	.pc-frame img {
+		position: absolute;
+		max-width: none;
+		pointer-events: none;
+	}
+
+	.pc-glass {
+		display: block;
+		width: 100%;
+		max-width: 240px;
+		height: auto;
+		outline: 1px solid var(--border);
+	}
+
+	.pc-glass[hidden] {
+		display: none;
+	}
+
+	@media (max-width: 760px) {
+		.pc-editor {
+			grid-template-columns: 1fr;
+		}
+
+		.pc-frame {
+			height: auto;
+			width: 100%;
+		}
+	}
+
+	.pc-city {
+		font-size: 1.5rem;
+		margin: 0;
+	}
+
+	.pc-zoom {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		margin: 1rem 0 0.75rem;
+		font-size: 0.9rem;
+	}
+
+	.pc-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0.5rem 0;
+	}
+
+	.pc-check {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: 0.9rem;
+	}
+
+	.pc-keys {
+		margin-top: 1rem;
+	}
+
+	.pc-grid {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+		gap: 1rem 0.75rem;
+	}
+
+	.pc-grid button {
+		display: block;
+		width: 100%;
+		padding: 0;
+		background: none;
+		border: none;
+		text-align: left;
+		color: var(--fg);
+	}
+
+	.pc-thumb {
+		position: relative;
+		display: block;
+		aspect-ratio: 3 / 4;
+		overflow: hidden;
+		background: #fff;
+		outline: 1px solid var(--border);
+	}
+
+	.pc-thumb img {
+		position: absolute;
+		max-width: none;
+	}
+
+	.pc-grid button:hover .pc-thumb,
+	.pc-grid .is-open .pc-thumb {
+		outline: 2px solid var(--fg);
+	}
+
+	.pc-grid .is-todo .pc-thumb img {
+		opacity: 0.55;
+	}
+
+	.pc-name {
+		display: block;
+		font-size: 0.85rem;
+		line-height: 1.3;
+		margin-top: 0.3rem;
+	}
+
+	.pc-sub {
+		display: block;
+		font-size: 0.75rem;
+		color: var(--ink-soft);
+	}
+
+	.pc-done-mark {
+		color: var(--accent);
+	}
+</style>
+
+<style>
+	.crumb {
+		margin: 0;
+		font-size: 0.9rem;
+	}
+</style>
