@@ -1,5 +1,6 @@
-// The commuter and PATH lines on /subway's Map view: PATH, NJ Transit rail,
-// Metro-North and the LIRR, logged like the subway. Each line is cut into
+// The commuter, PATH and ferry lines on /subway's map: PATH, NJ Transit rail,
+// Metro-North, the LIRR, NYC Ferry and the Staten Island Ferry, logged like the
+// subway (ferries: see 3b below). Each line is cut into
 // station-to-station segments (id "<line>|<station>|<station>"), so a ride is
 // marked per line, the way the subway's are per service.
 //
@@ -393,15 +394,106 @@ function simplify(pts, tol) {
   return far <= tol ? [pts[0], pts.at(-1)] : [...simplify(pts.slice(0, at + 1), tol).slice(0, -1), ...simplify(pts.slice(at), tol)];
 }
 
+// ---- 3b. ferries: no rails, so each route's GTFS shapes between its stops ----
+// NYC Ferry and the Staten Island Ferry, logged like the railroads: a segment is
+// one route's water between two landings it calls at in a row. Its course is the
+// trip's GTFS shape, cut at the points nearest each landing (or a straight line where
+// a trip has no shape). Route type 4 only: the Rockaway shuttles are buses.
+const FERRIES = {
+  "NYC Ferry": { key: "fy", url: "https://files.mobilitydatabase.org/mdb-515/latest.zip" },
+  "Staten Island Ferry": { key: "sif", url: "https://files.mobilitydatabase.org/mdb-518/latest.zip" },
+};
+
+const ferryCodes = [];
+
+for (const [railroad, { key, url }] of Object.entries(FERRIES)) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ferry-gtfs-")), zip = path.join(dir, "feed.zip");
+
+  fs.writeFileSync(zip, Buffer.from(await (await fetch(url)).arrayBuffer()));
+  // -j: the Staten Island Ferry's zip keeps its files in a folder
+  execFileSync("unzip", ["-o", "-q", "-j", zip, "*stops.txt", "*routes.txt", "*trips.txt", "*stop_times.txt", "*shapes.txt", "-d", dir]);
+  const read = (f) => csv(fs.readFileSync(path.join(dir, f), "utf8"));
+  const stops = new Map(read("stops.txt").map((t) => [t.stop_id, t]));
+  const courses = new Map();
+
+  for (const pt of read("shapes.txt").sort((a, b) => a.shape_pt_sequence - b.shape_pt_sequence)) {
+    if (!courses.has(pt.shape_id)) courses.set(pt.shape_id, []);
+    courses.get(pt.shape_id).push([X(+pt.shape_pt_lon), Y(+pt.shape_pt_lat)]);
+  }
+
+  const calls = new Map(); // trip -> [stop ids in order]
+
+  for (const st of read("stop_times.txt").sort((a, b) => a.stop_sequence - b.stop_sequence)) {
+    if (!calls.has(st.trip_id)) calls.set(st.trip_id, []);
+    calls.get(st.trip_id).push(st.stop_id);
+  }
+
+  const trips = read("trips.txt");
+
+  for (const r of read("routes.txt").filter((r) => r.route_type === "4")) {
+    const code = key.toUpperCase() + "-" + r.route_id, hops = new Map(); // "a|b" -> { a, b, pts, len }
+
+    ferryCodes.push(code);
+    lines.push({ code, railroad, name: tidy(r.route_long_name || r.route_short_name), color: "#" + (r.route_color || "4d92fb").toLowerCase() });
+
+    for (const t of trips.filter((t) => t.route_id === r.route_id)) {
+      const ids = calls.get(t.trip_id) ?? [], course = courses.get(t.shape_id);
+
+      // each landing's nearest shape point, never behind the previous landing's
+      let from = 0;
+
+      for (let i = 0; i < ids.length; i++) {
+        const g = stops.get(ids[i]), here = [X(+g.stop_lon), Y(+g.stop_lat)];
+        let at = from;
+
+        if (course) for (let j = from; j < course.length; j++) if (Math.hypot(course[j][0] - here[0], course[j][1] - here[1]) < Math.hypot(course[at][0] - here[0], course[at][1] - here[1])) at = j;
+
+        if (i) {
+          const prev = stops.get(ids[i - 1]), there = [X(+prev.stop_lon), Y(+prev.stop_lat)];
+          const pts = [there, ...(course ? course.slice(from, at + 1) : []), here];
+          const a = key + ":" + prev.stop_id, b = key + ":" + g.stop_id, len = pathLen(pts);
+
+          for (const [id, s] of [[a, prev], [b, g]]) if (!stations.has(id)) stations.set(id, { id, name: tidy(s.stop_name), p: [X(+s.stop_lon), Y(+s.stop_lat)] });
+          const k = [a, b].sort().join("|");
+
+          if (a !== b && (!hops.has(k) || hops.get(k).len > len)) hops.set(k, { a: a < b ? a : b, b: a < b ? b : a, pts: a < b ? pts : pts.reverse(), len });
+        }
+
+        from = at;
+      }
+    }
+
+    // Some trips skip a landing (the East River route's expresses pass South
+    // Williamsburg), which leaves a hop beside the two it skips over. A ferry's
+    // course is too rough to compare lengths, so any hop that two others join
+    // up around goes, longest first.
+    const has = (x, y) => hops.has([x, y].sort().join("|"));
+
+    for (const [k, h] of [...hops].sort((x, y) => y[1].len - x[1].len)) {
+      if ([...stations.keys()].some((c) => c !== h.a && c !== h.b && has(h.a, c) && has(c, h.b))) { hops.delete(k); continue; }
+
+      segs.push({ sg: { id: `${code}|${h.a}|${h.b}`, svc: code, a: h.a, b: h.b }, pts: simplify(h.pts, 1) });
+    }
+  }
+
+  fs.rmSync(dir, { recursive: true });
+}
+
 // ---- 4. side-by-side slots where lines share track, as the subway's ----
-const sections = sectionLines(segs, LINES.map(([code]) => code), { sameTrack: 40, merge: 45 });
+const sections = sectionLines(segs, [...LINES.map(([code]) => code), ...ferryCodes], { sameTrack: 40, merge: 45 });
 
 const toLonLat = ([x, y]) => round([LON(x), LAT(y)]);
 
 const MI = 1609.344;
 
 const out = {
-  lines: lines.map(({ code, railroad, name, color }) => ({ id: code, railroad, name, color })),
+  lines: lines.map(({ code, railroad, name, color }) => {
+    const line = { id: code, railroad, name, color };
+
+    if (FERRIES[railroad]) line.ferry = true;
+
+    return line;
+  }),
   stations: [...stations.values()].map((s) => ({ id: s.id, name: s.name, c: toLonLat(s.p) })),
   segs: segs.map(({ sg, pts }) => ({ id: sg.id, l: sg.svc, a: sg.a, b: sg.b, mi: +(pathLen(pts) / MI).toFixed(3), p: sections[sg.id].map((pc) => ({ o: pc.o, c: pc.pts.map(toLonLat) })) })),
 };

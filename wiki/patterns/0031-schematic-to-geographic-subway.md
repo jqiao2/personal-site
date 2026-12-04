@@ -213,3 +213,19 @@ line's own segments stop at Hicksville), so a per-line graph can't reach Jamaica
   within 15% of it, longest hop first.
 - **Overlapping markers:** a click picks the nearest station marker, subway or
   regional, so the LIRR Penn dot isn't swallowed by 34 St's.
+
+## Ferries (2026-12-04)
+
+NYC Ferry (mdb-515) and the Staten Island Ferry (mdb-518) live in
+`regional-rail.js` beside the railroads (step 3b of the generator), so the map
+layers, the sidebar rows and ride picking all work on them with no new code paths.
+They have no rails, so a segment is the trip's GTFS shape cut at the points
+nearest each landing. Notes:
+- Only `route_type` 4: NYC Ferry's Rockaway shuttles (RES/RWS) are buses.
+- The SI Ferry zip keeps its files in a folder: `unzip -j`.
+- Skip-stop trips leave a hop beside the two it skips. Shapes are too rough to
+  compare lengths, so any hop that two others join around is dropped.
+- Check the courses against the coastline when no basemap key is around: plot the
+  segments over `natural=coastline` from the BBBike PBF.
+- Drawn dashed (`rr-ferry` layer). `line-dasharray` can't be data-driven, so it's a
+  second layer on the same source, filtered by the `ferry` property.

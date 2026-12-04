@@ -89,13 +89,15 @@ const RR_SEG_IDS = new Set(RR_SEGS.map((sg) => sg.id)), RR_ST_IDS = new Set(RR_S
 
 const rrColor = Object.fromEntries(RR_LINES.map((l) => [l.id, l.color]));
 
+const rrFerry = new Set(RR_LINES.filter((l) => l.ferry).map((l) => l.id));
+
 function rrLineGeoJSON() {
 	return {
 		type: 'FeatureCollection' as const,
 		features: RR_SEGS.flatMap((sg) =>
 			sg.p.map((piece) => ({
 				type: 'Feature' as const,
-				properties: { id: sg.id, o: piece.o, color: rrColor[sg.l], faded: fade(rrColor[sg.l]) },
+				properties: { id: sg.id, o: piece.o, color: rrColor[sg.l], faded: fade(rrColor[sg.l]), ferry: rrFerry.has(sg.l) },
 				geometry: { type: 'LineString' as const, coordinates: piece.c },
 			})),
 		),
@@ -163,22 +165,30 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		map.addSource('seg', { type: 'geojson', data: lineGeoJSON(), promoteId: 'id', tolerance: 0 });
 		map.addSource('st', { type: 'geojson', data: stationGeoJSON(), promoteId: 'id' });
 
-		// PATH, NJ Transit, Metro-North and the LIRR (regional-rail.js), logged like
-		// the subway and drawn the same way, a little thinner, under it.
+		// PATH, NJ Transit, Metro-North, the LIRR and the ferries (regional-rail.js),
+		// logged like the subway and drawn the same way, a little thinner, under it.
+		// A ferry's course is dashed, the map's usual way of saying "by water".
 		map.addSource('rr', { type: 'geojson', data: rrLineGeoJSON(), promoteId: 'id', tolerance: 0 });
 		map.addSource('rr-st', { type: 'geojson', data: rrStationGeoJSON(), promoteId: 'id' });
 
-		map.addLayer({
-			id: 'rr',
-			type: 'line',
-			source: 'rr',
-			layout: { 'line-cap': 'round', 'line-join': 'round' },
-			paint: {
+		for (const ferry of [false, true]) {
+			const paint: maplibregl.LineLayerSpecification['paint'] = {
 				'line-color': ['case', on, ['get', 'color'], ['get', 'faded']],
 				'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', on, 2, 1.4], 13, ['case', on, 3.2, 2.5], 16, ['case', on, 4.8, 4]],
 				'line-offset': offset,
-			},
-		});
+			};
+
+			if (ferry) paint['line-dasharray'] = [2, 1.4];
+
+			map.addLayer({
+				id: ferry ? 'rr-ferry' : 'rr',
+				type: 'line',
+				source: 'rr',
+				filter: ['==', ['get', 'ferry'], ferry],
+				layout: { 'line-cap': ferry ? 'butt' : 'round', 'line-join': 'round' },
+				paint,
+			});
+		}
 
 		map.addLayer({
 			id: 'rr-hit',

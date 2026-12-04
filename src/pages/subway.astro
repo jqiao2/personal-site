@@ -65,10 +65,10 @@ import SiteHeader from '../components/SiteHeader.astro';
 					<div id="sm-rows" class="sm-rows"></div>
 					<div class="sm-rule"></div>
 					<div>
-						<div class="sm-title">Regional rail</div>
+						<div class="sm-title">Regional rail and ferries</div>
 						<div id="sm-rr-st" class="sm-tot-st"></div>
 						<div id="sm-rr-sg" class="sm-tot-sg"></div>
-						<div class="sm-tot-pct">PATH, NJ Transit, Metro-North and LIRR</div>
+						<div class="sm-tot-pct">PATH, NJ Transit, Metro-North, LIRR, NYC Ferry and the Staten Island Ferry</div>
 					</div>
 					<div id="sm-rr-rows" class="sm-rr-rows"></div>
 					<div class="sm-rule"></div>
@@ -543,7 +543,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
 				const sg = rrSeg[id], ln = rrLine[sg.l];
-				placeTip([chip(ln.color), ln.railroad + ' ' + ln.name + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (marks.seg[id] ? ' · ridden' : '')], e);
+				placeTip([chip(ln.color), (ln.name === ln.railroad ? ln.name : ln.railroad + ' ' + ln.name) + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (marks.seg[id] ? ' · ridden' : '')], e);
 			}
 
 			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
