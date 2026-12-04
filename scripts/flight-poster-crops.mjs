@@ -11,13 +11,16 @@
 // image is no longer there are removed from the tool, with their R2 images.
 // Safe to rerun.
 //
-// export: write every saved crop as {"<manifest id>": {x, y, w, h, cropped_at}}
-// for jqiao2/flight-poster tools/pack_library.py --crops.
-import { access, readFile, writeFile } from 'node:fs/promises';
+// export: write every poster's frame as {"<manifest id>": {x, y, w, h, clip,
+// cropped_at}} for jqiao2/flight-poster tools/pack_library.py --crops: the saved
+// crop, or for an unsaved poster the whole poster (the editor's default). clip
+// is the scan border's inside; the packer pads everything outside it white.
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
+import { detectTrim } from './poster-trim.mjs';
 
 const env = (name) => {
 	const v = process.env[name];
@@ -120,6 +123,7 @@ async function upload(dataDir, force) {
 	let uploaded = 0;
 	let skipped = 0;
 	let missing = 0;
+	let trimmed = 0;
 	let bytes = 0;
 	const meta = [];
 	// Generated posters are drawn at the frame's shape already: nothing to crop.
@@ -141,22 +145,6 @@ async function upload(dataDir, force) {
 
 		const old = have.get(e.id);
 
-		try {
-			await access(path.join(dataDir, e.file));
-		} catch {
-			missing++;
-			console.warn(`missing image: ${e.id} (${e.file})`);
-
-			return;
-		}
-
-		if (old && !force) {
-			meta.push({ ...row, width: old.width, height: old.height });
-			skipped++;
-
-			return;
-		}
-
 		let input;
 
 		try {
@@ -164,6 +152,18 @@ async function upload(dataDir, force) {
 		} catch {
 			missing++;
 			console.warn(`missing image: ${e.id} (${e.file})`);
+
+			return;
+		}
+
+		// The scan border, found on every run so a better detector reaches old rows.
+		row.trim = await detectTrim(input);
+
+		if (row.trim) trimmed++;
+
+		if (old && !force) {
+			meta.push({ ...row, width: old.width, height: old.height });
+			skipped++;
 
 			return;
 		}
@@ -246,16 +246,38 @@ async function upload(dataDir, force) {
 
 	console.log(
 		`uploaded ${uploaded} (${(bytes / 1024 ** 2).toFixed(0)} MB), already there ${skipped}, failed or missing ${missing}; ` +
-			`${meta.length} rows up to date, ${gone.length} removed`,
+			`${meta.length} rows up to date (${trimmed} with a scan border), ${gone.length} removed`,
 	);
 }
 
+/** The editor's default for an unsaved poster: the whole poster (inside its scan border), centered, padded white. */
+function wholePoster(row) {
+	const t = row.trim ?? { x: 0, y: 0, w: 1, h: 1 };
+	const bw = t.w * row.width;
+	const bh = t.h * row.height;
+	const cw = Math.max(bw, (bh * 3) / 4);
+	const ch = (cw * 4) / 3;
+	const x = t.x * row.width + (bw - cw) / 2;
+	const y = t.y * row.height + (bh - ch) / 2;
+	const r = (n) => Math.round(n * 1e5) / 1e5;
+
+	return { x: r(x / row.width), y: r(y / row.height), w: r(cw / row.width), h: r(ch / row.height) };
+}
+
 async function exportCrops(out) {
-	const rows = await allRows('id, crop, cropped_at', (q) => q.not('crop', 'is', null));
-	const crops = Object.fromEntries(rows.map((r) => [r.id, { ...r.crop, cropped_at: r.cropped_at }]));
+	const rows = await allRows('id, width, height, crop, trim, cropped_at');
+	const crops = {};
+
+	for (const r of rows) {
+		// A saved crop keeps the clip it was saved with; one saved before trims existed gets the trim.
+		const base = r.crop ?? { ...wholePoster(r), auto: true };
+		const clip = r.crop && r.crop.clip !== undefined ? r.crop.clip : r.trim;
+
+		crops[r.id] = { ...base, clip, cropped_at: r.cropped_at };
+	}
 
 	await writeFile(out, `${JSON.stringify(crops, null, 1)}\n`);
-	console.log(`wrote ${rows.length} crops to ${out}`);
+	console.log(`wrote ${rows.length} crops (${rows.filter((r) => r.crop).length} saved, the rest whole poster) to ${out}`);
 }
 
 const [cmd, arg, ...rest] = process.argv.slice(2);

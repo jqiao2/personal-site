@@ -3,7 +3,7 @@
 // result back through scripts/flight-poster-crops.mjs export.
 import { z } from 'astro/zod';
 import { r2PublicUrl } from './r2';
-import { FRAME_ASPECT, type Crop } from './poster-frame';
+import { FRAME_ASPECT, type Crop, type Rect } from './poster-frame';
 import { supabaseAdmin } from './supabase';
 
 /**
@@ -11,12 +11,14 @@ import { supabaseAdmin } from './supabase';
  * the poster is zoomed out to fit; the packer pads that white. The bounds are
  * loose on purpose: they only stop nonsense, the editor does the real clamping.
  */
-export const crop: z.ZodType<Crop> = z.object({
+const rect = z.object({
 	x: z.number().min(-10).max(10),
 	y: z.number().min(-10).max(10),
 	w: z.number().gt(0).max(20),
 	h: z.number().gt(0).max(20),
 });
+
+export const crop: z.ZodType<Crop> = rect.extend({ clip: rect.nullable().optional() });
 
 export type { Crop };
 
@@ -31,6 +33,8 @@ export interface CropPoster {
 	width: number;
 	height: number;
 	crop: Crop | null;
+	/** The poster inside the scan border, or null if the scan has none. */
+	trim: Rect | null;
 	croppedAt: string | null;
 }
 
@@ -47,7 +51,7 @@ export function isPanelAspect(c: Crop, width: number, height: number): boolean {
 	return Math.abs((c.w * width) / (c.h * height) - FRAME_ASPECT) < 0.01;
 }
 
-const COLUMNS = 'id, source, title, city, iata, image_path, width, height, crop, cropped_at';
+const COLUMNS = 'id, source, title, city, iata, image_path, width, height, crop, trim, cropped_at';
 
 /** Every real poster. Generated ("drawn") ones are drawn for the frame already, so they're left out. Paged: PostgREST stops at 1000 rows. */
 export async function listCropPosters(): Promise<CropPoster[]> {
@@ -77,6 +81,7 @@ export async function listCropPosters(): Promise<CropPoster[]> {
 				width: r.width,
 				height: r.height,
 				crop: r.crop,
+				trim: r.trim,
 				croppedAt: r.cropped_at,
 			});
 		}
