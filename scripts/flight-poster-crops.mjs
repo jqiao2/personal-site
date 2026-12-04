@@ -7,13 +7,15 @@
 // preview and a 300 px thumbnail in R2 (flight-poster/src/, flight-poster/thumb/)
 // and a row in flight_poster_crops, so /projects/flight-poster/crop can show
 // it. Saved crops are never touched. Posters already uploaded are skipped
-// unless --force (use it after a source image was replaced). Safe to rerun.
+// unless --force (use it after a source image was replaced). Posters whose
+// image is no longer there are removed from the tool, with their R2 images.
+// Safe to rerun.
 //
 // export: write every saved crop as {"<manifest id>": {x, y, w, h, cropped_at}}
 // for jqiao2/flight-poster tools/pack_library.py --crops.
-import { readFile, writeFile } from 'node:fs/promises';
+import { access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 
@@ -122,6 +124,7 @@ async function upload(dataDir, force) {
 	const meta = [];
 	// Generated posters are drawn at the frame's shape already: nothing to crop.
 	const queue = manifest.filter((e) => e.source !== 'drawn');
+	const posterCount = queue.length;
 
 	async function one(e) {
 		const iata = e.airport.iata.toUpperCase();
@@ -137,6 +140,15 @@ async function upload(dataDir, force) {
 		};
 
 		const old = have.get(e.id);
+
+		try {
+			await access(path.join(dataDir, e.file));
+		} catch {
+			missing++;
+			console.warn(`missing image: ${e.id} (${e.file})`);
+
+			return;
+		}
 
 		if (old && !force) {
 			meta.push({ ...row, width: old.width, height: old.height });
@@ -209,9 +221,32 @@ async function upload(dataDir, force) {
 		if (error) throw new Error(error.message);
 	}
 
+	// A poster whose image is gone (deleted, deduped, or generated) leaves the
+	// tool: its row, saved crop included, and both its images.
+	const keep = new Set(meta.map((m) => m.id));
+	const gone = [...have.keys()].filter((id) => !keep.has(id));
+
+	// A wrong data folder would look like every image vanished: don't let it wipe the crops.
+	if (gone.length > 0 && meta.length < posterCount / 2) {
+		throw new Error(`only ${meta.length} of ${posterCount} images found; not removing ${gone.length} posters`);
+	}
+
+	for (let i = 0; i < gone.length; i += 500) {
+		const ids = gone.slice(i, i + 500);
+		const keys = ids.flatMap((id) => [`flight-poster/src/${slugify(id)}.jpg`, `flight-poster/thumb/${slugify(id)}.jpg`]);
+
+		await r2.send(
+			new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }),
+		);
+
+		const { error } = await db.from(TABLE).delete().in('id', ids);
+
+		if (error) throw new Error(error.message);
+	}
+
 	console.log(
 		`uploaded ${uploaded} (${(bytes / 1024 ** 2).toFixed(0)} MB), already there ${skipped}, failed or missing ${missing}; ` +
-			`${meta.length} rows up to date`,
+			`${meta.length} rows up to date, ${gone.length} removed`,
 	);
 }
 
