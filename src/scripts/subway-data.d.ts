@@ -28,8 +28,8 @@ export declare const STATIONS: SubwayStation[];
 
 /**
  * One service's track between two adjacent stations. `pts` is the polyline in
- * canvas coordinates. `o` is the old per-segment offset index; the page draws the
- * slots in subway-diagram.js instead.
+ * canvas coordinates (the schematic it was read from). `o` is the old per-segment
+ * offset index, unused since the Map view took over.
  */
 export interface SubwaySegment {
 	id: string;

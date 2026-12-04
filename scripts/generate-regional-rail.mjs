@@ -51,7 +51,7 @@ const LINES = [
   ["MAIN", "NJ Transit", "Main", "#ffd006", [1377995], ["MNBN", "MNBNP"]],
   ["BERG", "NJ Transit", "Bergen County", "#c3c4c6", [1377997], ["MNBN", "MNBNP"]],
   ["PASC", "NJ Transit", "Pascack Valley", "#8e258d", [2641819], ["PASC"]],
-  ["MEAD", "NJ Transit", "Meadowlands", "#9ea5ab", [2641818], []],
+  ["MEAD", "NJ Transit", "Meadowlands", "#9ea5ab", [2641818], ["MRL"]],
   ["HAR", "Metro-North", "Harlem", "#0039a6", [1158719], ["Harlem"]],
   ["HUD", "Metro-North", "Hudson", "#009b3a", [1186686], ["Hudson"]],
   ["NH", "Metro-North", "New Haven", "#ee0034", [1260624, 13422030, 13422031], ["New Haven"]],
@@ -65,6 +65,13 @@ const LINES = [
   ["LB", "LIRR", "Long Beach", "#ff6319", [8712202, 8712203], ["Long Beach Branch"]],
   ["WH", "LIRR", "West Hempstead", "#00a1de", [3917588], ["West Hempstead Branch"]],
   ["OB", "LIRR", "Oyster Bay", "#00af3f", [1308975], ["Oyster Bay Branch"]],
+  // Ronkonkoma - Greenport, a service of its own in the GTFS, on the Main Line
+  ["GPT", "LIRR", "Greenport", "#a626aa", [3898476], ["Greenport Service"]],
+  // The GTFS cuts every branch's trips at Jamaica: Penn Station, Grand Central
+  // Madison, Atlantic Terminal and the stations between are this route alone.
+  // Its track is the infrastructure relations: Main Line, the Penn Station and
+  // Grand Central branches, the Atlantic Branch and the Long Island City Branch.
+  ["CTZ", "LIRR", "City Terminal Zone", "#4d5357", [3898476, 15961261, 15399801, 3917581, 15961260], ["City Terminal Zone"]],
 ];
 
 const CACHE = process.env.OSM_CACHE;
@@ -154,9 +161,8 @@ for (const [railroad, url] of Object.entries(FEEDS)) {
   fs.rmSync(dir, { recursive: true });
 }
 
-// A line's stations: those its routes serve, or with no routes listed (the
-// Meadowlands spur runs for events only), every station of the railroad, kept
-// later only if it sits on the line's rails.
+// A line's stations: those its routes serve, or with no routes listed, every
+// station of the railroad, kept later only if it sits on the line's rails.
 function stationsServed(railroad, routes) {
   const { stations, served } = feeds[railroad];
 
@@ -205,6 +211,8 @@ for (const [code, railroad, name, color, ids, gtfsRoutes] of LINES) {
   }
 
   lines.push({ code, railroad, name, color, adj, stops: stationsServed(railroad, gtfsRoutes) });
+
+  if (process.env.DEBUG) console.error(code, "rail nodes", adj.size, "gtfs stations", lines.at(-1).stops.length);
 }
 
 // ---- 2. stations: GTFS's, one per station, id "<railroad>:<stop id>" ----
@@ -212,10 +220,17 @@ const stations = new Map(); // id -> { id, name, p }
 
 const RR_KEY = { PATH: "p", "NJ Transit": "nj", "Metro-North": "mn", LIRR: "li" };
 
+// Stations whose GTFS point sits further than 300 m from their own tracks: the
+// LIRR's Penn Station (342 m) and Jamaica (336 m). Cut off, every branch stopped
+// short of both, at Woodside or Kew Gardens.
+const FAR = { "li:237": 400, "li:102": 400 };
+
 // NJ Transit's feed names stations in capitals ("NEW YORK PENN STATION")
 const SMALL = new Set(["of", "on", "at", "the", "and"]);
 
 function tidy(name) {
+  if (name === "MEADOWLANDS RAIL STATION") return "Meadowlands";
+
   if (name !== name.toUpperCase()) return name;
 
   return name.toLowerCase().replace(/[a-z][a-z'.]*/g, (w, i) => (i && SMALL.has(w) ? w : w[0].toUpperCase() + w.slice(1)));
@@ -239,10 +254,10 @@ for (const ln of lines) {
 
   for (const g of ln.stops) {
     const d = railNodes.map((m) => Math.hypot(nodeAt.get(m)[0] - g.p[0], nodeAt.get(m)[1] - g.p[1]));
-    const nearest = Math.min(...d);
+    const nearest = Math.min(...d), id = RR_KEY[ln.railroad] + ":" + g.id;
 
-    if (nearest > 300) continue; // on another branch of the same route
-    const id = RR_KEY[ln.railroad] + ":" + g.id;
+    // on another branch of the same route (Glen Rock's two stations are 350 m apart)
+    if (nearest > (FAR[id] ?? 300)) { if (process.env.DEBUG) console.error(ln.code, "skips", g.name, Math.round(nearest), "m off its rails"); continue; }
 
     if (!stations.has(id)) stations.set(id, { id, name: tidy(g.name), p: g.p });
     anchor.set(stations.get(id), railNodes[d.indexOf(nearest)]);
@@ -328,6 +343,8 @@ for (const ln of lines) {
     return { len: dist.get(to), pts: pts.reverse() };
   }
 
+  const kept = [];
+
   for (const hop of found.values()) {
     const { a, b } = hop, full = between(a, b), { len, pts } = full && full.len < hop.len + 400 ? full : hop;
     const direct = Math.hypot(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]);
@@ -335,7 +352,29 @@ for (const ln of lines) {
     // a path round a wye or through a yard back to the line's own next station
     if (len > direct * 2.5 + 500) { problems.push(`${ln.code}: ${a.name} - ${b.name} only the long way round (${(len / 1000).toFixed(1)} km)`); continue; }
 
-    segs.push({ sg: { id: `${ln.code}|${a.id}|${b.id}`, svc: ln.code, a: a.id, b: b.id }, pts: simplify(pts, 1) });
+    kept.push({ a, b, len, pts });
+  }
+
+  // A hop that skips a station: a bypass track (the LIRR's round Jamaica) reached
+  // the station past it without touching its zone, so Kew Gardens - East New York
+  // sat beside Kew Gardens - Jamaica - East New York. Dropped when the way through
+  // a station is within 15% of it.
+  const lenOf = new Map(kept.map((h) => [[h.a.id, h.b.id].sort().join("|"), h.len]));
+
+  const hopLen = (x, y) => lenOf.get([x.id, y.id].sort().join("|"));
+
+  // longest first, each drop taken out before the next is weighed, so two hops
+  // can't each be dropped through the other
+  for (const h of kept.sort((x, y) => y.len - x.len)) {
+    const via = [...stations.values()].find((c) => c !== h.a && c !== h.b && hopLen(h.a, c) && hopLen(c, h.b) && hopLen(h.a, c) + hopLen(c, h.b) < h.len * 1.15);
+
+    if (via) {
+      if (process.env.DEBUG) console.error(ln.code, "drops", h.a.name, "-", h.b.name, "(through", via.name + ")");
+      lenOf.delete([h.a.id, h.b.id].sort().join("|"));
+      continue;
+    }
+
+    segs.push({ sg: { id: `${ln.code}|${h.a.id}|${h.b.id}`, svc: ln.code, a: h.a.id, b: h.b.id }, pts: simplify(h.pts, 1) });
   }
 }
 
