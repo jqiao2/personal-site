@@ -1,0 +1,1962 @@
+{
+	"abidjan": {
+		"iata": "ABJ",
+		"lat": 5.26,
+		"lon": -3.93
+	},
+	"abu-dhabi": {
+		"iata": "AUH",
+		"lat": 24.44,
+		"lon": 54.65
+	},
+	"accra": {
+		"iata": "ACC",
+		"lat": 5.61,
+		"lon": -0.17
+	},
+	"adana": {
+		"iata": "ADA",
+		"lat": 36.98,
+		"lon": 35.28
+	},
+	"addis-ababa": {
+		"iata": "ADD",
+		"lat": 8.98,
+		"lon": 38.8
+	},
+	"adelaide": {
+		"iata": "ADL",
+		"lat": -34.95,
+		"lon": 138.53
+	},
+	"agadir": {
+		"iata": "AGA",
+		"lat": 30.32,
+		"lon": -9.41
+	},
+	"aguadilla": {
+		"iata": "BQN",
+		"lat": 18.49,
+		"lon": -67.13
+	},
+	"albany": {
+		"iata": "ALB",
+		"lat": 42.75,
+		"lon": -73.8
+	},
+	"albuquerque": {
+		"iata": "ABQ",
+		"lat": 35.04,
+		"lon": -106.61
+	},
+	"algiers": {
+		"iata": "ALG",
+		"lat": 36.69,
+		"lon": 3.21
+	},
+	"allentown": {
+		"iata": "ABE",
+		"lat": 40.65,
+		"lon": -75.44
+	},
+	"amman": {
+		"iata": "ADJ",
+		"lat": 31.97,
+		"lon": 35.99
+	},
+	"amritsar": {
+		"iata": "ATQ",
+		"lat": 31.71,
+		"lon": 74.8
+	},
+	"amsterdam": {
+		"iata": "AMS",
+		"lat": 52.31,
+		"lon": 4.76
+	},
+	"anchorage": {
+		"iata": "ANC",
+		"lat": 61.18,
+		"lon": -149.99
+	},
+	"antigua": {
+		"iata": "ANU",
+		"lat": 17.14,
+		"lon": -61.79
+	},
+	"aruba": {
+		"iata": "AUA",
+		"lat": 12.5,
+		"lon": -70.01
+	},
+	"asheville": {
+		"iata": "AVL",
+		"lat": 35.44,
+		"lon": -82.54
+	},
+	"atlanta": {
+		"iata": "ATL",
+		"lat": 33.64,
+		"lon": -84.43
+	},
+	"atlantic-city": {
+		"iata": "ACY",
+		"lat": 39.46,
+		"lon": -74.58
+	},
+	"auckland": {
+		"iata": "AKL",
+		"lat": -37.01,
+		"lon": 174.79
+	},
+	"austin": {
+		"iata": "AUS",
+		"lat": 30.2,
+		"lon": -97.66
+	},
+	"baghdad": {
+		"iata": "BGW",
+		"lat": 33.26,
+		"lon": 44.23
+	},
+	"baku": {
+		"iata": "GYD",
+		"lat": 40.47,
+		"lon": 50.05
+	},
+	"balice": {
+		"iata": "KRK",
+		"lat": 50.08,
+		"lon": 19.78
+	},
+	"baltimore": {
+		"iata": "BWI",
+		"lat": 39.18,
+		"lon": -76.67
+	},
+	"bangkok": {
+		"iata": "DMK",
+		"lat": 13.91,
+		"lon": 100.61
+	},
+	"barbados": {
+		"iata": "BGI",
+		"lat": 13.07,
+		"lon": -59.49
+	},
+	"barcelona": {
+		"iata": "BCN",
+		"lat": 41.3,
+		"lon": 2.08
+	},
+	"bastia": {
+		"iata": "BIA",
+		"lat": 42.55,
+		"lon": 9.48
+	},
+	"beijing": {
+		"iata": "PEK",
+		"lat": 40.08,
+		"lon": 116.6
+	},
+	"beirut": {
+		"iata": "BEY",
+		"lat": 33.82,
+		"lon": 35.49
+	},
+	"belgrade": {
+		"iata": "BEG",
+		"lat": 44.82,
+		"lon": 20.31
+	},
+	"belmar": {
+		"iata": "BLM",
+		"lat": 40.19,
+		"lon": -74.12
+	},
+	"berlin": {
+		"iata": "BER",
+		"lat": 52.36,
+		"lon": 13.5
+	},
+	"birmingham": {
+		"iata": "BHM",
+		"lat": 33.56,
+		"lon": -86.75
+	},
+	"bogot": {
+		"iata": "BOG",
+		"lat": 4.7,
+		"lon": -74.15
+	},
+	"boise": {
+		"iata": "BOI",
+		"lat": 43.56,
+		"lon": -116.22
+	},
+	"boston": {
+		"iata": "BOS",
+		"lat": 42.36,
+		"lon": -71.01
+	},
+	"bozeman": {
+		"iata": "BZN",
+		"lat": 45.78,
+		"lon": -111.15
+	},
+	"brest": {
+		"iata": "BES",
+		"lat": 48.45,
+		"lon": -4.42
+	},
+	"bridgeport": {
+		"iata": "BDR",
+		"lat": 41.16,
+		"lon": -73.13
+	},
+	"brisbane": {
+		"iata": "BNE",
+		"lat": -27.38,
+		"lon": 153.12
+	},
+	"bristol": {
+		"iata": "BRS",
+		"lat": 51.38,
+		"lon": -2.72
+	},
+	"bucharest": {
+		"iata": "BBU",
+		"lat": 44.5,
+		"lon": 26.1
+	},
+	"budapest": {
+		"iata": "BUD",
+		"lat": 47.43,
+		"lon": 19.26
+	},
+	"buenos-aires": {
+		"iata": "AEP",
+		"lat": -34.56,
+		"lon": -58.42
+	},
+	"buffalo": {
+		"iata": "BUF",
+		"lat": 42.94,
+		"lon": -78.73
+	},
+	"burbank": {
+		"iata": "BUR",
+		"lat": 34.2,
+		"lon": -118.36
+	},
+	"burlington": {
+		"iata": "BTV",
+		"lat": 44.47,
+		"lon": -73.15
+	},
+	"b-le": {
+		"iata": "BSL",
+		"lat": 47.6,
+		"lon": 7.52
+	},
+	"cairns": {
+		"iata": "CNS",
+		"lat": -16.88,
+		"lon": 145.75
+	},
+	"cairo": {
+		"iata": "CAI",
+		"lat": 30.11,
+		"lon": 31.4
+	},
+	"calgary": {
+		"iata": "YYC",
+		"lat": 51.12,
+		"lon": -114.01
+	},
+	"canberra": {
+		"iata": "CBR",
+		"lat": -35.31,
+		"lon": 149.2
+	},
+	"canc-n": {
+		"iata": "CUN",
+		"lat": 21.04,
+		"lon": -86.87
+	},
+	"cape-town": {
+		"iata": "CPT",
+		"lat": -33.97,
+		"lon": 18.6
+	},
+	"cardiff": {
+		"iata": "CWL",
+		"lat": 51.4,
+		"lon": -3.34
+	},
+	"casablanca": {
+		"iata": "CMN",
+		"lat": 33.37,
+		"lon": -7.59
+	},
+	"caselle": {
+		"iata": "VRN",
+		"lat": 45.39,
+		"lon": 10.89
+	},
+	"caselle-torinese": {
+		"iata": "TRN",
+		"lat": 45.2,
+		"lon": 7.65
+	},
+	"catania": {
+		"iata": "CTA",
+		"lat": 37.47,
+		"lon": 15.07
+	},
+	"charleston": {
+		"iata": "CHS",
+		"lat": 32.9,
+		"lon": -80.04
+	},
+	"charlestown": {
+		"iata": "NOC",
+		"lat": 53.91,
+		"lon": -8.82
+	},
+	"charlotte": {
+		"iata": "CLT",
+		"lat": 35.21,
+		"lon": -80.94
+	},
+	"charlottesville": {
+		"iata": "CHO",
+		"lat": 38.14,
+		"lon": -78.45
+	},
+	"chattanooga": {
+		"iata": "CHA",
+		"lat": 35.04,
+		"lon": -85.2
+	},
+	"chicago": {
+		"iata": "MDW",
+		"lat": 41.79,
+		"lon": -87.75
+	},
+	"chi-in-u": {
+		"iata": "RMO",
+		"lat": 46.93,
+		"lon": 28.93
+	},
+	"christchurch": {
+		"iata": "CHC",
+		"lat": -43.49,
+		"lon": 172.53
+	},
+	"cincinnati": {
+		"iata": "CVG",
+		"lat": 39.05,
+		"lon": -84.67
+	},
+	"ciudad-de-la-costa": {
+		"iata": "MVD",
+		"lat": -34.84,
+		"lon": -56.03
+	},
+	"clermont-ferrand": {
+		"iata": "CFE",
+		"lat": 45.79,
+		"lon": 3.17
+	},
+	"cleveland": {
+		"iata": "CLE",
+		"lat": 41.41,
+		"lon": -81.85
+	},
+	"cologne": {
+		"iata": "CGN",
+		"lat": 50.87,
+		"lon": 7.14
+	},
+	"colombier-saugnieu-rh-ne": {
+		"iata": "LYS",
+		"lat": 45.73,
+		"lon": 5.09
+	},
+	"columbia": {
+		"iata": "CAE",
+		"lat": 33.94,
+		"lon": -81.12
+	},
+	"columbus": {
+		"iata": "CMH",
+		"lat": 40,
+		"lon": -82.89
+	},
+	"copenhagen": {
+		"iata": "CPH",
+		"lat": 55.62,
+		"lon": 12.66
+	},
+	"cork": {
+		"iata": "ORK",
+		"lat": 51.84,
+		"lon": -8.49
+	},
+	"cura-ao": {
+		"iata": "CUR",
+		"lat": 12.19,
+		"lon": -68.96
+	},
+	"dakar": {
+		"iata": "DSS",
+		"lat": 14.67,
+		"lon": -17.07
+	},
+	"dallas-fort-worth": {
+		"iata": "DFW",
+		"lat": 32.9,
+		"lon": -97.04
+	},
+	"dayton": {
+		"iata": "DAY",
+		"lat": 39.9,
+		"lon": -84.22
+	},
+	"denver": {
+		"iata": "DEN",
+		"lat": 39.86,
+		"lon": -104.67
+	},
+	"des-moines": {
+		"iata": "DSM",
+		"lat": 41.53,
+		"lon": -93.66
+	},
+	"destin": {
+		"iata": "DSI",
+		"lat": 30.4,
+		"lon": -86.47
+	},
+	"detroit": {
+		"iata": "DTW",
+		"lat": 42.21,
+		"lon": -83.35
+	},
+	"doha": {
+		"iata": "DOH",
+		"lat": 25.27,
+		"lon": 51.61
+	},
+	"dover": {
+		"iata": "DOV",
+		"lat": 39.13,
+		"lon": -75.47
+	},
+	"dubai": {
+		"iata": "DXB",
+		"lat": 25.25,
+		"lon": 55.37
+	},
+	"dublin": {
+		"iata": "DUB",
+		"lat": 53.43,
+		"lon": -6.26
+	},
+	"dubrovnik": {
+		"iata": "DBV",
+		"lat": 42.56,
+		"lon": 18.27
+	},
+	"dulles": {
+		"iata": "IAD",
+		"lat": 38.94,
+		"lon": -77.46
+	},
+	"d-sseldorf": {
+		"iata": "DUS",
+		"lat": 51.29,
+		"lon": 6.77
+	},
+	"el-paso": {
+		"iata": "ELP",
+		"lat": 31.81,
+		"lon": -106.38
+	},
+	"erfurt": {
+		"iata": "ERF",
+		"lat": 50.98,
+		"lon": 10.96
+	},
+	"feldkirchen-bei-graz": {
+		"iata": "GRZ",
+		"lat": 46.99,
+		"lon": 15.44
+	},
+	"ferno": {
+		"iata": "MXP",
+		"lat": 45.63,
+		"lon": 8.73
+	},
+	"firenze": {
+		"iata": "FLR",
+		"lat": 43.81,
+		"lon": 11.2
+	},
+	"fort-lauderdale": {
+		"iata": "FLL",
+		"lat": 26.07,
+		"lon": -80.15
+	},
+	"fort-myers": {
+		"iata": "RSW",
+		"lat": 26.53,
+		"lon": -81.75
+	},
+	"fort-worth": {
+		"iata": "FTW",
+		"lat": 32.82,
+		"lon": -97.36
+	},
+	"frankfurt-am-main": {
+		"iata": "FRA",
+		"lat": 50.03,
+		"lon": 8.56
+	},
+	"fresno": {
+		"iata": "FAT",
+		"lat": 36.78,
+		"lon": -119.72
+	},
+	"friedrichshafen": {
+		"iata": "FDH",
+		"lat": 47.67,
+		"lon": 9.51
+	},
+	"fuzhou": {
+		"iata": "FOC",
+		"lat": 25.93,
+		"lon": 119.67
+	},
+	"gautam-buddha-nagar": {
+		"iata": "DXN",
+		"lat": 28.18,
+		"lon": 77.61
+	},
+	"geneva": {
+		"iata": "GVA",
+		"lat": 46.24,
+		"lon": 6.11
+	},
+	"genova": {
+		"iata": "GOA",
+		"lat": 44.41,
+		"lon": 8.84
+	},
+	"georgetown": {
+		"iata": "GEO",
+		"lat": 6.5,
+		"lon": -58.25
+	},
+	"glasgow": {
+		"iata": "GLA",
+		"lat": 55.87,
+		"lon": -4.43
+	},
+	"grand-bahama": {
+		"iata": "FPO",
+		"lat": 26.56,
+		"lon": -78.7
+	},
+	"grand-cayman": {
+		"iata": "GCM",
+		"lat": 19.29,
+		"lon": -81.36
+	},
+	"grand-rapids": {
+		"iata": "GRR",
+		"lat": 42.88,
+		"lon": -85.52
+	},
+	"greensboro": {
+		"iata": "GSO",
+		"lat": 36.1,
+		"lon": -79.94
+	},
+	"greenville": {
+		"iata": "PGV",
+		"lat": 35.64,
+		"lon": -77.38
+	},
+	"grenada": {
+		"iata": "GND",
+		"lat": 12,
+		"lon": -61.79
+	},
+	"groningen": {
+		"iata": "GRQ",
+		"lat": 53.12,
+		"lon": 6.58
+	},
+	"grottaglie": {
+		"iata": "TAR",
+		"lat": 40.52,
+		"lon": 17.4
+	},
+	"guadalajara": {
+		"iata": "GDL",
+		"lat": 20.52,
+		"lon": -103.31
+	},
+	"guadeloupe": {
+		"iata": "PTP",
+		"lat": 16.27,
+		"lon": -61.53
+	},
+	"guangzhou": {
+		"iata": "CAN",
+		"lat": 23.39,
+		"lon": 113.3
+	},
+	"guatemala-city": {
+		"iata": "GUA",
+		"lat": 14.58,
+		"lon": -90.53
+	},
+	"guayaquil": {
+		"iata": "GYE",
+		"lat": -2.16,
+		"lon": -79.88
+	},
+	"gulfport": {
+		"iata": "GPT",
+		"lat": 30.41,
+		"lon": -89.07
+	},
+	"g-teborg": {
+		"iata": "GOT",
+		"lat": 57.66,
+		"lon": 12.28
+	},
+	"hag-t-a": {
+		"iata": "GUM",
+		"lat": 13.49,
+		"lon": 144.8
+	},
+	"hailey": {
+		"iata": "SUN",
+		"lat": 43.5,
+		"lon": -114.3
+	},
+	"halifax": {
+		"iata": "YHZ",
+		"lat": 44.88,
+		"lon": -63.51
+	},
+	"hamburg": {
+		"iata": "HAM",
+		"lat": 53.63,
+		"lon": 9.99
+	},
+	"hamilton": {
+		"iata": "YHM",
+		"lat": 43.17,
+		"lon": -79.93
+	},
+	"harrisburg": {
+		"iata": "MDT",
+		"lat": 40.19,
+		"lon": -76.76
+	},
+	"hartford": {
+		"iata": "BDL",
+		"lat": 41.94,
+		"lon": -72.69
+	},
+	"havana": {
+		"iata": "HAV",
+		"lat": 22.99,
+		"lon": -82.41
+	},
+	"helsinki": {
+		"iata": "HEL",
+		"lat": 60.32,
+		"lon": 24.96
+	},
+	"hilton-head": {
+		"iata": "HHH",
+		"lat": 32.22,
+		"lon": -80.7
+	},
+	"ho-chi-minh-city": {
+		"iata": "SGN",
+		"lat": 10.82,
+		"lon": 106.65
+	},
+	"hobart": {
+		"iata": "HBA",
+		"lat": -42.84,
+		"lon": 147.51
+	},
+	"hong-kong": {
+		"iata": "HKG",
+		"lat": 22.31,
+		"lon": 113.91
+	},
+	"honolulu-oahu": {
+		"iata": "HNL",
+		"lat": 21.32,
+		"lon": -157.93
+	},
+	"houston": {
+		"iata": "IAH",
+		"lat": 29.98,
+		"lon": -95.34
+	},
+	"huntsville": {
+		"iata": "HSV",
+		"lat": 34.64,
+		"lon": -86.77
+	},
+	"hyannis": {
+		"iata": "HYA",
+		"lat": 41.67,
+		"lon": -70.28
+	},
+	"hyderabad": {
+		"iata": "HYD",
+		"lat": 17.23,
+		"lon": 78.43
+	},
+	"indianapolis": {
+		"iata": "IND",
+		"lat": 39.72,
+		"lon": -86.29
+	},
+	"ingliston-edinburgh": {
+		"iata": "EDI",
+		"lat": 55.95,
+		"lon": -3.37
+	},
+	"innsbruck": {
+		"iata": "INN",
+		"lat": 47.26,
+		"lon": 11.34
+	},
+	"istanbul": {
+		"iata": "IST",
+		"lat": 41.27,
+		"lon": 28.73
+	},
+	"ithaca": {
+		"iata": "ITH",
+		"lat": 42.49,
+		"lon": -76.46
+	},
+	"jackson": {
+		"iata": "MKL",
+		"lat": 35.6,
+		"lon": -88.92
+	},
+	"jacksonville": {
+		"iata": "JAX",
+		"lat": 30.49,
+		"lon": -81.69
+	},
+	"jakarta": {
+		"iata": "CGK",
+		"lat": -6.13,
+		"lon": 106.66
+	},
+	"jeddah": {
+		"iata": "JED",
+		"lat": 21.68,
+		"lon": 39.16
+	},
+	"johannesburg": {
+		"iata": "JNB",
+		"lat": -26.14,
+		"lon": 28.25
+	},
+	"juneau": {
+		"iata": "JNU",
+		"lat": 58.35,
+		"lon": -134.57
+	},
+	"kansas-city": {
+		"iata": "MCI",
+		"lat": 39.3,
+		"lon": -94.71
+	},
+	"karachi": {
+		"iata": "KHI",
+		"lat": 24.91,
+		"lon": 67.16
+	},
+	"key-west": {
+		"iata": "EYW",
+		"lat": 24.56,
+		"lon": -81.76
+	},
+	"khartoum": {
+		"iata": "KRT",
+		"lat": 15.59,
+		"lon": 32.55
+	},
+	"kingston": {
+		"iata": "KIN",
+		"lat": 17.94,
+		"lon": -76.79
+	},
+	"kiruna": {
+		"iata": "KRN",
+		"lat": 67.82,
+		"lon": 20.34
+	},
+	"kittil": {
+		"iata": "KTT",
+		"lat": 67.7,
+		"lon": 24.85
+	},
+	"knoxville": {
+		"iata": "TYS",
+		"lat": 35.81,
+		"lon": -83.99
+	},
+	"kolkata": {
+		"iata": "CCU",
+		"lat": 22.65,
+		"lon": 88.45
+	},
+	"krasnodar": {
+		"iata": "KRR",
+		"lat": 45.03,
+		"lon": 39.17
+	},
+	"kuta-badung": {
+		"iata": "DPS",
+		"lat": -8.75,
+		"lon": 115.17
+	},
+	"la-paz": {
+		"iata": "PAZ",
+		"lat": 20.6,
+		"lon": -97.46
+	},
+	"lagos": {
+		"iata": "LOS",
+		"lat": 6.58,
+		"lon": 3.32
+	},
+	"lakeland": {
+		"iata": "LAL",
+		"lat": 27.99,
+		"lon": -82.02
+	},
+	"lancaster": {
+		"iata": "LNS",
+		"lat": 40.12,
+		"lon": -76.3
+	},
+	"las-vegas": {
+		"iata": "LAS",
+		"lat": 36.08,
+		"lon": -115.15
+	},
+	"lebanon": {
+		"iata": "LEB",
+		"lat": 43.63,
+		"lon": -72.3
+	},
+	"leeds-west-yorkshire": {
+		"iata": "LBA",
+		"lat": 53.87,
+		"lon": -1.66
+	},
+	"leipzig": {
+		"iata": "LEJ",
+		"lat": 51.42,
+		"lon": 12.23
+	},
+	"lesquin": {
+		"iata": "LIL",
+		"lat": 50.57,
+		"lon": 3.1
+	},
+	"lexington": {
+		"iata": "LEX",
+		"lat": 38.04,
+		"lon": -84.61
+	},
+	"liberia": {
+		"iata": "LIR",
+		"lat": 10.59,
+		"lon": -85.54
+	},
+	"lima": {
+		"iata": "LIM",
+		"lat": -12.02,
+		"lon": -77.11
+	},
+	"lincoln": {
+		"iata": "LNK",
+		"lat": 40.84,
+		"lon": -96.76
+	},
+	"lisbon": {
+		"iata": "LIS",
+		"lat": 38.78,
+		"lon": -9.14
+	},
+	"little-rock": {
+		"iata": "LIT",
+		"lat": 34.73,
+		"lon": -92.22
+	},
+	"liverpool": {
+		"iata": "LPL",
+		"lat": 53.33,
+		"lon": -2.85
+	},
+	"li-ge": {
+		"iata": "LGG",
+		"lat": 50.64,
+		"lon": 5.44
+	},
+	"lom": {
+		"iata": "LFW",
+		"lat": 6.17,
+		"lon": 1.25
+	},
+	"london-lhr": {
+		"iata": "LHR",
+		"lat": 51.47,
+		"lon": -0.46
+	},
+	"london-yxu": {
+		"iata": "YXU",
+		"lat": 43.03,
+		"lon": -81.15
+	},
+	"long-beach": {
+		"iata": "LGB",
+		"lat": 33.82,
+		"lon": -118.15
+	},
+	"los-angeles": {
+		"iata": "LAX",
+		"lat": 33.94,
+		"lon": -118.41
+	},
+	"los-cabos": {
+		"iata": "SJD",
+		"lat": 23.15,
+		"lon": -109.72
+	},
+	"louisville": {
+		"iata": "SDF",
+		"lat": 38.17,
+		"lon": -85.74
+	},
+	"luoyang": {
+		"iata": "LYA",
+		"lat": 34.74,
+		"lon": 112.39
+	},
+	"luxembourg": {
+		"iata": "LUX",
+		"lat": 49.63,
+		"lon": 6.21
+	},
+	"maastricht": {
+		"iata": "MST",
+		"lat": 50.91,
+		"lon": 5.77
+	},
+	"madison": {
+		"iata": "MSN",
+		"lat": 43.14,
+		"lon": -89.34
+	},
+	"madrid": {
+		"iata": "MAD",
+		"lat": 40.49,
+		"lon": -3.57
+	},
+	"maiquet-a": {
+		"iata": "CCS",
+		"lat": 10.6,
+		"lon": -66.99
+	},
+	"malta": {
+		"iata": "MLA",
+		"lat": 35.85,
+		"lon": 14.49
+	},
+	"manama": {
+		"iata": "BAH",
+		"lat": 26.27,
+		"lon": 50.64
+	},
+	"manaus": {
+		"iata": "MAO",
+		"lat": -3.04,
+		"lon": -60.05
+	},
+	"manchester-mht": {
+		"iata": "MHT",
+		"lat": 42.93,
+		"lon": -71.44
+	},
+	"manchester-man": {
+		"iata": "MAN",
+		"lat": 53.35,
+		"lon": -2.28
+	},
+	"manila": {
+		"iata": "MNL",
+		"lat": 14.51,
+		"lon": 121.02
+	},
+	"marignane-bouches-du-rh-ne": {
+		"iata": "MRS",
+		"lat": 43.44,
+		"lon": 5.21
+	},
+	"martha-s-vineyard": {
+		"iata": "MVY",
+		"lat": 41.39,
+		"lon": -70.61
+	},
+	"martinique": {
+		"iata": "FDF",
+		"lat": 14.59,
+		"lon": -61
+	},
+	"medell-n": {
+		"iata": "MDE",
+		"lat": 6.16,
+		"lon": -75.42
+	},
+	"melbourne": {
+		"iata": "MEL",
+		"lat": -37.67,
+		"lon": 144.84
+	},
+	"memphis": {
+		"iata": "MEM",
+		"lat": 35.04,
+		"lon": -89.98
+	},
+	"mexico-city": {
+		"iata": "MEX",
+		"lat": 19.44,
+		"lon": -99.07
+	},
+	"miami": {
+		"iata": "MIA",
+		"lat": 25.8,
+		"lon": -80.29
+	},
+	"milwaukee": {
+		"iata": "MKE",
+		"lat": 42.95,
+		"lon": -87.9
+	},
+	"minneapolis": {
+		"iata": "MSP",
+		"lat": 44.88,
+		"lon": -93.22
+	},
+	"montego-bay": {
+		"iata": "BAY",
+		"lat": 47.66,
+		"lon": 23.46
+	},
+	"monterrey": {
+		"iata": "MTY",
+		"lat": 25.78,
+		"lon": -100.11
+	},
+	"montpellier": {
+		"iata": "MPL",
+		"lat": 43.58,
+		"lon": 3.96
+	},
+	"montr-al": {
+		"iata": "YUL",
+		"lat": 45.47,
+		"lon": -73.74
+	},
+	"moscow": {
+		"iata": "SVO",
+		"lat": 55.98,
+		"lon": 37.39
+	},
+	"mumbai": {
+		"iata": "BOM",
+		"lat": 19.09,
+		"lon": 72.87
+	},
+	"munich": {
+		"iata": "MUC",
+		"lat": 48.35,
+		"lon": 11.79
+	},
+	"myrtle-beach": {
+		"iata": "MYR",
+		"lat": 33.68,
+		"lon": -78.93
+	},
+	"nadi": {
+		"iata": "NAN",
+		"lat": -17.76,
+		"lon": 177.44
+	},
+	"nairobi": {
+		"iata": "NBO",
+		"lat": -1.32,
+		"lon": 36.93
+	},
+	"nantes": {
+		"iata": "NTE",
+		"lat": 47.15,
+		"lon": -1.61
+	},
+	"nantucket": {
+		"iata": "ACK",
+		"lat": 41.25,
+		"lon": -70.06
+	},
+	"naples": {
+		"iata": "APF",
+		"lat": 26.15,
+		"lon": -81.78
+	},
+	"napoli": {
+		"iata": "NAP",
+		"lat": 40.89,
+		"lon": 14.29
+	},
+	"nashville": {
+		"iata": "BNA",
+		"lat": 36.12,
+		"lon": -86.68
+	},
+	"nassau": {
+		"iata": "NAS",
+		"lat": 25.04,
+		"lon": -77.47
+	},
+	"new-bern": {
+		"iata": "EWN",
+		"lat": 35.07,
+		"lon": -77.04
+	},
+	"new-delhi": {
+		"iata": "DEL",
+		"lat": 28.56,
+		"lon": 77.1
+	},
+	"new-haven": {
+		"iata": "HVN",
+		"lat": 41.26,
+		"lon": -72.89
+	},
+	"new-orleans": {
+		"iata": "MSY",
+		"lat": 29.99,
+		"lon": -90.26
+	},
+	"newcastle": {
+		"iata": "NCS",
+		"lat": -27.77,
+		"lon": 29.98
+	},
+	"nice-alpes-maritimes": {
+		"iata": "NCE",
+		"lat": 43.66,
+		"lon": 7.22
+	},
+	"norfolk": {
+		"iata": "ORF",
+		"lat": 36.9,
+		"lon": -76.2
+	},
+	"northwest-arkansas": {
+		"iata": "XNA",
+		"lat": 36.28,
+		"lon": -94.31
+	},
+	"nottingham": {
+		"iata": "EMA",
+		"lat": 52.83,
+		"lon": -1.33
+	},
+	"nuremberg": {
+		"iata": "NUE",
+		"lat": 49.5,
+		"lon": 11.08
+	},
+	"oakland": {
+		"iata": "OAK",
+		"lat": 37.72,
+		"lon": -122.22
+	},
+	"oaxaca": {
+		"iata": "OAX",
+		"lat": 17,
+		"lon": -96.73
+	},
+	"oklahoma-city": {
+		"iata": "OKC",
+		"lat": 35.39,
+		"lon": -97.6
+	},
+	"olbia": {
+		"iata": "OLB",
+		"lat": 40.9,
+		"lon": 9.52
+	},
+	"omaha": {
+		"iata": "OMA",
+		"lat": 41.3,
+		"lon": -95.89
+	},
+	"omitama": {
+		"iata": "IBR",
+		"lat": 36.18,
+		"lon": 140.41
+	},
+	"oostende": {
+		"iata": "OST",
+		"lat": 51.2,
+		"lon": 2.87
+	},
+	"orange-county": {
+		"iata": "SNA",
+		"lat": 33.68,
+		"lon": -117.87
+	},
+	"orlando": {
+		"iata": "SFB",
+		"lat": 28.77,
+		"lon": -81.23
+	},
+	"osaka": {
+		"iata": "ITM",
+		"lat": 34.78,
+		"lon": 135.44
+	},
+	"oslo": {
+		"iata": "OSL",
+		"lat": 60.19,
+		"lon": 11.1
+	},
+	"ottawa": {
+		"iata": "YOW",
+		"lat": 45.32,
+		"lon": -75.67
+	},
+	"oxford": {
+		"iata": "UOX",
+		"lat": 34.38,
+		"lon": -89.54
+	},
+	"palermo": {
+		"iata": "PMO",
+		"lat": 38.18,
+		"lon": 13.09
+	},
+	"palm-springs": {
+		"iata": "PSP",
+		"lat": 33.83,
+		"lon": -116.51
+	},
+	"palma": {
+		"iata": "PMI",
+		"lat": 39.55,
+		"lon": 2.74
+	},
+	"papeete": {
+		"iata": "PPT",
+		"lat": -17.55,
+		"lon": -149.61
+	},
+	"paris": {
+		"iata": "ORY",
+		"lat": 48.73,
+		"lon": 2.36
+	},
+	"perth": {
+		"iata": "PER",
+		"lat": -31.94,
+		"lon": 115.97
+	},
+	"perugia": {
+		"iata": "PEG",
+		"lat": 43.1,
+		"lon": 12.51
+	},
+	"pescara": {
+		"iata": "PSR",
+		"lat": 42.43,
+		"lon": 14.18
+	},
+	"philadelphia": {
+		"iata": "PHL",
+		"lat": 39.87,
+		"lon": -75.24
+	},
+	"phoenix": {
+		"iata": "PHX",
+		"lat": 33.44,
+		"lon": -112.01
+	},
+	"pittsburgh": {
+		"iata": "PIT",
+		"lat": 40.49,
+		"lon": -80.23
+	},
+	"pituffik": {
+		"iata": "THU",
+		"lat": 76.53,
+		"lon": -68.7
+	},
+	"plattsburgh": {
+		"iata": "PBG",
+		"lat": 44.65,
+		"lon": -73.47
+	},
+	"ponta-delgada": {
+		"iata": "PDL",
+		"lat": 37.74,
+		"lon": -25.7
+	},
+	"port-said": {
+		"iata": "PSD",
+		"lat": 31.28,
+		"lon": 32.24
+	},
+	"port-of-spain": {
+		"iata": "POS",
+		"lat": 10.6,
+		"lon": -61.34
+	},
+	"port-au-prince": {
+		"iata": "PAP",
+		"lat": 18.58,
+		"lon": -72.29
+	},
+	"portland-pdx": {
+		"iata": "PDX",
+		"lat": 45.59,
+		"lon": -122.6
+	},
+	"portland-pwm": {
+		"iata": "PWM",
+		"lat": 43.65,
+		"lon": -70.31
+	},
+	"porto": {
+		"iata": "OPO",
+		"lat": 41.25,
+		"lon": -8.68
+	},
+	"portsmouth": {
+		"iata": "PSM",
+		"lat": 43.08,
+		"lon": -70.82
+	},
+	"poughkeepsie": {
+		"iata": "POU",
+		"lat": 41.63,
+		"lon": -73.88
+	},
+	"prague": {
+		"iata": "PRG",
+		"lat": 50.1,
+		"lon": 14.26
+	},
+	"presque-isle": {
+		"iata": "PQI",
+		"lat": 46.69,
+		"lon": -68.04
+	},
+	"providence": {
+		"iata": "PVD",
+		"lat": 41.73,
+		"lon": -71.43
+	},
+	"puebla": {
+		"iata": "PBC",
+		"lat": 19.16,
+		"lon": -98.37
+	},
+	"puerto-plata": {
+		"iata": "POP",
+		"lat": 19.76,
+		"lon": -70.57
+	},
+	"puerto-vallarta": {
+		"iata": "PVR",
+		"lat": 20.68,
+		"lon": -105.25
+	},
+	"punta-cana": {
+		"iata": "PUJ",
+		"lat": 18.57,
+		"lon": -68.36
+	},
+	"punta-gorda": {
+		"iata": "PGD",
+		"lat": 26.92,
+		"lon": -81.99
+	},
+	"quebec": {
+		"iata": "YQB",
+		"lat": 46.79,
+		"lon": -71.39
+	},
+	"queenstown": {
+		"iata": "ZQN",
+		"lat": -45.02,
+		"lon": 168.75
+	},
+	"quer-taro": {
+		"iata": "QRO",
+		"lat": 20.62,
+		"lon": -100.19
+	},
+	"quito": {
+		"iata": "UIO",
+		"lat": -0.13,
+		"lon": -78.35
+	},
+	"raleigh-durham": {
+		"iata": "RDU",
+		"lat": 35.88,
+		"lon": -78.79
+	},
+	"ramstein": {
+		"iata": "RMS",
+		"lat": 49.44,
+		"lon": 7.6
+	},
+	"reno": {
+		"iata": "RNO",
+		"lat": 39.5,
+		"lon": -119.77
+	},
+	"reykjav-k": {
+		"iata": "KEF",
+		"lat": 63.99,
+		"lon": -22.61
+	},
+	"richmond": {
+		"iata": "RIC",
+		"lat": 37.51,
+		"lon": -77.32
+	},
+	"rifle": {
+		"iata": "RIL",
+		"lat": 39.53,
+		"lon": -107.73
+	},
+	"riga": {
+		"iata": "RIX",
+		"lat": 56.92,
+		"lon": 23.97
+	},
+	"rimini": {
+		"iata": "RMI",
+		"lat": 44.02,
+		"lon": 12.61
+	},
+	"rio-de-janeiro": {
+		"iata": "GIG",
+		"lat": -22.81,
+		"lon": -43.25
+	},
+	"riyadh": {
+		"iata": "RUH",
+		"lat": 24.96,
+		"lon": 46.7
+	},
+	"roanoke": {
+		"iata": "ROA",
+		"lat": 37.33,
+		"lon": -79.98
+	},
+	"rochester": {
+		"iata": "ROC",
+		"lat": 43.12,
+		"lon": -77.67
+	},
+	"rockhampton": {
+		"iata": "ROK",
+		"lat": -23.38,
+		"lon": 150.48
+	},
+	"rockland": {
+		"iata": "RKD",
+		"lat": 44.06,
+		"lon": -69.1
+	},
+	"rome": {
+		"iata": "FCO",
+		"lat": 41.8,
+		"lon": 12.25
+	},
+	"rotterdam": {
+		"iata": "RTM",
+		"lat": 51.96,
+		"lon": 4.44
+	},
+	"rovaniemi": {
+		"iata": "RVN",
+		"lat": 66.56,
+		"lon": 25.83
+	},
+	"rutland": {
+		"iata": "RUT",
+		"lat": 43.53,
+		"lon": -72.95
+	},
+	"rzesz-w": {
+		"iata": "RZE",
+		"lat": 50.11,
+		"lon": 22.02
+	},
+	"sacramento": {
+		"iata": "SMF",
+		"lat": 38.7,
+		"lon": -121.59
+	},
+	"saint-lucia": {
+		"iata": "UVF",
+		"lat": 13.73,
+		"lon": -60.95
+	},
+	"salt-lake-city": {
+		"iata": "SLC",
+		"lat": 40.79,
+		"lon": -111.98
+	},
+	"saman": {
+		"iata": "AZS",
+		"lat": 19.27,
+		"lon": -69.74
+	},
+	"san-antonio": {
+		"iata": "SAT",
+		"lat": 29.53,
+		"lon": -98.47
+	},
+	"san-diego": {
+		"iata": "SAN",
+		"lat": 32.73,
+		"lon": -117.19
+	},
+	"san-francisco": {
+		"iata": "SFO",
+		"lat": 37.62,
+		"lon": -122.37
+	},
+	"san-jose": {
+		"iata": "SJO",
+		"lat": 9.99,
+		"lon": -84.21
+	},
+	"san-jos": {
+		"iata": "JOS",
+		"lat": 9.64,
+		"lon": 8.87
+	},
+	"san-juan": {
+		"iata": "SJU",
+		"lat": 18.44,
+		"lon": -66
+	},
+	"san-pedro-sula": {
+		"iata": "SAP",
+		"lat": 15.45,
+		"lon": -87.92
+	},
+	"san-salvador": {
+		"iata": "ZSA",
+		"lat": 24.06,
+		"lon": -74.52
+	},
+	"sanford": {
+		"iata": "SFM",
+		"lat": 43.39,
+		"lon": -70.71
+	},
+	"santiago-scl": {
+		"iata": "SCL",
+		"lat": -33.39,
+		"lon": -70.79
+	},
+	"santiago-sti": {
+		"iata": "STI",
+		"lat": 19.4,
+		"lon": -70.6
+	},
+	"santo-domingo-jbq": {
+		"iata": "JBQ",
+		"lat": 18.57,
+		"lon": -69.99
+	},
+	"santo-domingo-sdq": {
+		"iata": "SDQ",
+		"lat": 18.43,
+		"lon": -69.67
+	},
+	"saranac-lake": {
+		"iata": "SLK",
+		"lat": 44.39,
+		"lon": -74.2
+	},
+	"sarasota": {
+		"iata": "SRQ",
+		"lat": 27.39,
+		"lon": -82.55
+	},
+	"savannah": {
+		"iata": "SAV",
+		"lat": 32.13,
+		"lon": -81.2
+	},
+	"schenectady": {
+		"iata": "SCH",
+		"lat": 42.85,
+		"lon": -73.93
+	},
+	"scranton": {
+		"iata": "AVP",
+		"lat": 41.34,
+		"lon": -75.72
+	},
+	"seattle": {
+		"iata": "SEA",
+		"lat": 47.45,
+		"lon": -122.31
+	},
+	"seoul": {
+		"iata": "GMP",
+		"lat": 37.56,
+		"lon": 126.79
+	},
+	"sepang": {
+		"iata": "KUL",
+		"lat": 2.75,
+		"lon": 101.71
+	},
+	"shanghai": {
+		"iata": "PVG",
+		"lat": 31.14,
+		"lon": 121.81
+	},
+	"shannon": {
+		"iata": "SNN",
+		"lat": 52.7,
+		"lon": -8.92
+	},
+	"sheboygan": {
+		"iata": "SBM",
+		"lat": 43.77,
+		"lon": -87.85
+	},
+	"shenyang": {
+		"iata": "SHE",
+		"lat": 41.64,
+		"lon": 123.48
+	},
+	"siliguri": {
+		"iata": "IXB",
+		"lat": 26.68,
+		"lon": 88.33
+	},
+	"singapore": {
+		"iata": "SIN",
+		"lat": 1.35,
+		"lon": 103.99
+	},
+	"sint-maarten": {
+		"iata": "SXM",
+		"lat": 18.04,
+		"lon": -63.11
+	},
+	"sioux-city": {
+		"iata": "SUX",
+		"lat": 42.4,
+		"lon": -96.38
+	},
+	"south-bend": {
+		"iata": "SBN",
+		"lat": 41.71,
+		"lon": -86.32
+	},
+	"spata-artemida": {
+		"iata": "ATH",
+		"lat": 37.94,
+		"lon": 23.94
+	},
+	"srinagar": {
+		"iata": "SXR",
+		"lat": 33.99,
+		"lon": 74.77
+	},
+	"st-kitts": {
+		"iata": "SKB",
+		"lat": 17.31,
+		"lon": -62.72
+	},
+	"st-louis": {
+		"iata": "STL",
+		"lat": 38.75,
+		"lon": -90.37
+	},
+	"st-petersburg-pie": {
+		"iata": "PIE",
+		"lat": 27.91,
+		"lon": -82.69
+	},
+	"st-simons-island": {
+		"iata": "SSI",
+		"lat": 31.15,
+		"lon": -81.39
+	},
+	"st-thomas": {
+		"iata": "STT",
+		"lat": 18.34,
+		"lon": -64.97
+	},
+	"st-vincent": {
+		"iata": "SVD",
+		"lat": 13.16,
+		"lon": -61.15
+	},
+	"st-john-s": {
+		"iata": "YYT",
+		"lat": 47.62,
+		"lon": -52.75
+	},
+	"st-petersburg-led": {
+		"iata": "LED",
+		"lat": 59.8,
+		"lon": 30.26
+	},
+	"state-college": {
+		"iata": "SCE",
+		"lat": 40.85,
+		"lon": -77.85
+	},
+	"stockholm": {
+		"iata": "ARN",
+		"lat": 59.65,
+		"lon": 17.93
+	},
+	"strasbourg": {
+		"iata": "SXB",
+		"lat": 48.54,
+		"lon": 7.63
+	},
+	"stuart": {
+		"iata": "SUA",
+		"lat": 27.18,
+		"lon": -80.22
+	},
+	"sydney": {
+		"iata": "SYD",
+		"lat": -33.95,
+		"lon": 151.18
+	},
+	"syracuse": {
+		"iata": "SYR",
+		"lat": 43.11,
+		"lon": -76.11
+	},
+	"s-o-paulo": {
+		"iata": "GRU",
+		"lat": -23.43,
+		"lon": -46.47
+	},
+	"taipei": {
+		"iata": "TPE",
+		"lat": 25.08,
+		"lon": 121.23
+	},
+	"tampa": {
+		"iata": "TPA",
+		"lat": 27.98,
+		"lon": -82.53
+	},
+	"tashkent": {
+		"iata": "TAS",
+		"lat": 41.26,
+		"lon": 69.28
+	},
+	"tbilisi": {
+		"iata": "TBS",
+		"lat": 41.67,
+		"lon": 44.95
+	},
+	"tel-aviv": {
+		"iata": "TLV",
+		"lat": 32.01,
+		"lon": 34.89
+	},
+	"tobago": {
+		"iata": "TAB",
+		"lat": 11.15,
+		"lon": -60.83
+	},
+	"tocumen": {
+		"iata": "PTY",
+		"lat": 9.07,
+		"lon": -79.38
+	},
+	"tokyo": {
+		"iata": "HND",
+		"lat": 35.55,
+		"lon": 139.79
+	},
+	"toronto": {
+		"iata": "YYZ",
+		"lat": 43.68,
+		"lon": -79.63
+	},
+	"toulouse": {
+		"iata": "TLS",
+		"lat": 43.63,
+		"lon": 1.36
+	},
+	"traverse-city": {
+		"iata": "TVC",
+		"lat": 44.74,
+		"lon": -85.58
+	},
+	"tulsa": {
+		"iata": "TUL",
+		"lat": 36.2,
+		"lon": -95.89
+	},
+	"turks-and-caicos": {
+		"iata": "PLS",
+		"lat": 21.77,
+		"lon": -72.27
+	},
+	"vail": {
+		"iata": "EGE",
+		"lat": 39.64,
+		"lon": -106.92
+	},
+	"vancouver": {
+		"iata": "YVR",
+		"lat": 49.19,
+		"lon": -123.18
+	},
+	"venezia": {
+		"iata": "VCE",
+		"lat": 45.51,
+		"lon": 12.35
+	},
+	"veracruz": {
+		"iata": "VER",
+		"lat": 19.14,
+		"lon": -96.19
+	},
+	"vero-beach": {
+		"iata": "VRB",
+		"lat": 27.66,
+		"lon": -80.42
+	},
+	"victoria": {
+		"iata": "YYJ",
+		"lat": 48.65,
+		"lon": -123.43
+	},
+	"vienna": {
+		"iata": "VIE",
+		"lat": 48.11,
+		"lon": 16.57
+	},
+	"visby": {
+		"iata": "VBY",
+		"lat": 57.66,
+		"lon": 18.35
+	},
+	"warsaw": {
+		"iata": "WAW",
+		"lat": 52.17,
+		"lon": 20.97
+	},
+	"wellington": {
+		"iata": "WLG",
+		"lat": -41.33,
+		"lon": 174.81
+	},
+	"west-palm-beach": {
+		"iata": "DJT",
+		"lat": 26.68,
+		"lon": -80.1
+	},
+	"westhampton": {
+		"iata": "FOK",
+		"lat": 40.84,
+		"lon": -72.63
+	},
+	"wilmington-ilm": {
+		"iata": "ILM",
+		"lat": 34.27,
+		"lon": -77.91
+	},
+	"wilmington-iln": {
+		"iata": "ILN",
+		"lat": 39.43,
+		"lon": -83.79
+	},
+	"worcester": {
+		"iata": "ORH",
+		"lat": 42.27,
+		"lon": -71.88
+	},
+	"wuhan": {
+		"iata": "WUH",
+		"lat": 30.77,
+		"lon": 114.21
+	},
+	"yangon": {
+		"iata": "RGN",
+		"lat": 16.91,
+		"lon": 96.13
+	},
+	"yogyakarta": {
+		"iata": "YIA",
+		"lat": -7.91,
+		"lon": 110.06
+	},
+	"zaragoza": {
+		"iata": "ZAZ",
+		"lat": 41.67,
+		"lon": -1.04
+	},
+	"zaventem": {
+		"iata": "BRU",
+		"lat": 50.9,
+		"lon": 4.48
+	},
+	"zhangjiajie": {
+		"iata": "DYG",
+		"lat": 29.1,
+		"lon": 110.44
+	},
+	"zurich": {
+		"iata": "ZRH",
+		"lat": 47.46,
+		"lon": 8.55
+	}
+}

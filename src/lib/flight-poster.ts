@@ -227,3 +227,26 @@ export function adminView(row: PosterRow, now = Date.now()) {
 		pending: row.pending_show ? (pendingCity?.name ?? row.pending_show) : null,
 	};
 }
+
+/** Where each poster's city is: its airport and coordinates, from
+ *  src/data/flight-poster-places.json (scripts/generate-flight-poster-places.mjs). */
+export type PosterPlaces = Record<string, { iata: string; lat: number; lon: number }>;
+
+type LibraryCity = ReturnType<typeof adminView>['cities'][number];
+
+/** Split the library into cities the map can plot and the ones it can't (the
+ *  test pattern, or a poster packed since the places file was last generated). */
+export function placeCities(cities: LibraryCity[], places: PosterPlaces) {
+	const placed = [];
+
+	const unplaced = [];
+
+	for (const c of cities) {
+		const p = places[c.slug];
+
+		if (p) placed.push({ ...c, ...p });
+		else unplaced.push(c);
+	}
+
+	return { placed, unplaced };
+}
