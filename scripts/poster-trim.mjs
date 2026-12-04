@@ -6,6 +6,16 @@
 // (a scanner bed or backing board, not printed artwork with texture). It stops
 // at the first line that isn't, and never takes more than MAX_SIDE of a side.
 // A detected side gets a small extra inset so the board's shadow goes too.
+//
+// Library of Congress scans often have a color/gray calibration strip lying on
+// the dark backing board, so those lines are only partly dark. A second, looser
+// walk counts a line as board when at least half of it is very dark, and its
+// extra depth is kept only if the board really ends there: the lines just
+// inside are much brighter than the lines just outside, and the extra lines
+// are long runs of board with the strip in them, not dark artwork: a title band
+// with lettering on it also ends in a step, but its letters chop every line
+// into many short dark runs. And the walk must stop at the paper's edge, not
+// halfway through a line of lettering: the first lines inside aren't busy either.
 import sharp from 'sharp';
 
 const SIZE = 600;
@@ -18,10 +28,21 @@ const LIGHT = 232;
 
 const SHARE = 0.9;
 
+/** The looser walk: share of very dark pixels for a board line with a strip on it. */
+const BOARD_SHARE = 0.5;
+
+/** How much brighter (mean luma) the poster must be than the board where the loose walk stops. */
+const BOARD_STEP = 50;
+
+/** Most dark/light changes along a loose board line (median over the extra lines). */
+const BOARD_EDGES = 8;
+
+/** Most dark/light changes along the first lines inside, where the loose walk stopped. */
+const INNER_EDGES = 20;
+
 const INSET = 0.004;
 
-/** Is this run of luma values a border line? */
-function isBorder(values) {
+function shares(values) {
 	let dark = 0;
 	let light = 0;
 
@@ -30,17 +51,70 @@ function isBorder(values) {
 		else if (v > LIGHT) light++;
 	}
 
-	return dark / values.length >= SHARE || light / values.length >= SHARE;
+	return { dark: dark / values.length, light: light / values.length };
+}
+
+/** Is this run of luma values a border line? */
+function isBorder(values) {
+	const s = shares(values);
+
+	return s.dark >= SHARE || s.light >= SHARE;
+}
+
+/** A dark board line that may carry a calibration strip. */
+const isBoard = (values) => shares(values).dark >= BOARD_SHARE;
+
+/** How often a line switches between very dark and not. */
+function edges(values) {
+	let n = 0;
+
+	for (let i = 1; i < values.length; i++) if (values[i] < DARK !== values[i - 1] < DARK) n++;
+
+	return n;
+}
+
+function medianEdges(lines) {
+	const counts = lines.map(edges).sort((a, b) => a - b);
+
+	return counts[counts.length >> 1];
+}
+
+function meanOf(lines) {
+	let sum = 0;
+	let n = 0;
+
+	for (const values of lines) {
+		for (const v of values) sum += v;
+
+		n += values.length;
+	}
+
+	return n ? sum / n : 0;
 }
 
 /** How many lines from one edge are border; `line(i)` gives the i-th line in from that edge. */
 function walk(count, line) {
 	const max = Math.floor(count * MAX_SIDE);
-	let n = 0;
+	let strict = 0;
 
-	while (n < max && isBorder(line(n))) n++;
+	while (strict < max && isBorder(line(strict))) strict++;
 
-	return n;
+	let loose = 0;
+
+	while (loose < max && isBoard(line(loose))) loose++;
+
+	if (loose <= strict || loose < 2 || loose + 3 > count) return strict;
+
+	const outside = meanOf([line(loose - 2), line(loose - 1)]);
+	const inside = meanOf([line(loose + 1), line(loose + 2)]);
+
+	if (inside - outside < BOARD_STEP) return strict;
+
+	const extra = Array.from({ length: loose - strict }, (_, i) => line(strict + i));
+
+	if (medianEdges(extra) > BOARD_EDGES) return strict;
+
+	return Math.min(edges(line(loose + 1)), edges(line(loose + 2))) <= INNER_EDGES ? loose : strict;
 }
 
 /**
