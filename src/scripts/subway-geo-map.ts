@@ -1,14 +1,14 @@
-// /subway's "Map" view: the diagram's own stations and per-service segments
-// (same ids, so the same saved log) drawn over a real map of the city.
+// /subway's map: the schematic network's stations and per-service segments
+// (subway-data.js ids, so the saved log keys stay the same) drawn over a real
+// map of the city.
 //
 // Geometry comes from subway-geo.js (scripts/generate-subway-geo.mjs): every
-// segment is its service's real GTFS track between the two stations, cut into
+// segment is its service's real OSM track between the two stations, cut into
 // pieces whose `o` is its slot among the services sharing that stretch — so a
 // line shifts gradually where its bundle changes instead of stepping.
 //
 // Parallel services fan apart with `line-offset`, which is in screen pixels, so
-// the bundle keeps a constant on-screen width at any zoom — the same trick the
-// SVG diagram does by hand. The generator reads each slot against its piece's own
+// the bundle keeps a constant on-screen width at any zoom. The generator reads each slot against its piece's own
 // direction, so the offset's sign means the same side for every member.
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -152,6 +152,10 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 
 	let loaded = false, pending: Marks | null = null, pick: RidePick = { segs: [], sts: [] };
 
+	// Zoomed out past this, stations are hidden and only the lines show: subway and
+	// regional alike, so the whole region reads as a network rather than a rash of dots.
+	const ST_MIN = 9;
+
 	map.on('load', () => {
 		// tolerance 0: the tiler otherwise simplifies per zoom and drops features that
 		// are tiny at that zoom — zoomed out, the few-meter pieces a slide through a
@@ -230,6 +234,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 				id,
 				type: 'line',
 				source: 'link',
+				minzoom: ST_MIN,
 				layout: { 'line-cap': 'round' },
 				paint: {
 					'line-color': ['case', on, INK, off],
@@ -242,7 +247,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			id: 'rr-st',
 			type: 'circle',
 			source: 'rr-st',
-			minzoom: 9,
+			minzoom: ST_MIN,
 			paint: {
 				'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, ['case', picked, 4, 1.8], 16, ['case', picked, 8, 5.5]],
 				'circle-color': ['case', on, INK, t.land],
@@ -255,6 +260,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			id: 'st',
 			type: 'circle',
 			source: 'st',
+			minzoom: ST_MIN,
 			paint: {
 				'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', ['>', ['get', 'n'], 2], 3.2, 2.4], 16, ['case', ['>', ['get', 'n'], 2], 8, 6]],
 				'circle-color': ['case', on, INK, t.land],
@@ -301,18 +307,26 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	// a station sits on top of its lines, so it wins a click
 	function hitAt(p: maplibregl.Point) {
 		const box: [maplibregl.PointLike, maplibregl.PointLike] = [[p.x - 4, p.y - 4], [p.x + 4, p.y + 4]];
-		const st = map.queryRenderedFeatures(box, { layers: ['st'] })[0];
 
-		if (st) {
+		// the nearest station under the cursor, subway or regional: at Penn Station and
+		// Jamaica the LIRR's marker sits a few pixels from the subway's
+		const near = (f: maplibregl.MapGeoJSONFeature) => {
+			// SAFETY: both station sources hold only Point features.
+			const q = map.project((f.geometry as { coordinates: [number, number] }).coordinates);
+
+			return Math.hypot(q.x - p.x, q.y - p.y);
+		};
+
+		const station = map.queryRenderedFeatures(box, { layers: ['st', 'rr-st'] }).sort((a, b) => near(a) - near(b))[0];
+
+		if (station?.layer.id === 'st') {
 			// SAFETY: stationGeoJSON sets `id` to the numeric station id.
-			return { kind: 'st' as const, id: st.properties.id as number };
+			return { kind: 'st' as const, id: station.properties.id as number };
 		}
 
-		const rst = map.queryRenderedFeatures(box, { layers: ['rr-st'] })[0];
-
-		if (rst) {
+		if (station) {
 			// SAFETY: rrStationGeoJSON sets `id` to the string station id ("li:12").
-			return { kind: 'rst' as const, id: rst.properties.id as string };
+			return { kind: 'rst' as const, id: station.properties.id as string };
 		}
 
 		const sg = map.queryRenderedFeatures(p, { layers: ['seg-hit'] })[0];

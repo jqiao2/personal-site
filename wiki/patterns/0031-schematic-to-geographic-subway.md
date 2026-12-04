@@ -163,8 +163,9 @@ and clicks still treat them as one line.
   of other services within 6 m, compare slots read against one fixed direction;
   < 0.75 apart is an overlap. What's left after the fixes is short slides.
 
-## The Diagram view uses the same bundler
-`scripts/generate-subway-diagram.mjs` runs `sectionLines` on the schematic
+## The Diagram view used the same bundler (removed 2026-12-04)
+The Diagram view is gone; the Map is the only view. Its generator,
+`scripts/generate-subway-diagram.mjs` (in git history), ran `sectionLines` on the schematic
 (1 unit = 100 "m"), with three options: `smooth` (per-vertex slots, since SVG
 offsets each vertex itself — no quarter-slot staircases), `axis` (left/right per
 straight against a fixed SW axis: octilinear track never winds, and the group
@@ -195,3 +196,20 @@ line with track between them (Dijkstra in miles over that line's segments) and
 Subway rides are per service; regional rides are per **railroad**, because the
 regional generator hands shared trunk track to one line only (the Ronkonkoma
 line's own segments stop at Hicksville), so a per-line graph can't reach Jamaica.
+
+## LIRR terminals and missing branches (2026-12-04)
+
+- **The LIRR GTFS splits its service.** Branch routes stop at Jamaica, and
+  "City Terminal Zone" carries Penn, Grand Central Madison, Atlantic Terminal and
+  Woodside, while "Greenport Service" is its own route. Each needs a line of its
+  own (CTZ, GPT), drawn on the infrastructure relations (Main Line, Penn Station
+  Branch, Grand Central Branch, Atlantic Branch, LIC Branch), not the branches.
+- **Concourse points sit far from the tracks.** The LIRR's Penn Station is 342 m
+  from its rails, and Jamaica is 336 m. A 300 m snap cut every branch off short of
+  both. They get a per-station allowance (`FAR`). Don't raise the global cutoff:
+  Glen Rock's two NJT stations are about 350 m from each other's line.
+- **Bypass tracks make hops that skip stations.** Kew Gardens - East New York
+  went round Jamaica. A hop is dropped when the way through a third station is
+  within 15% of it, longest hop first.
+- **Overlapping markers:** a click picks the nearest station marker, subway or
+  regional, so the LIRR Penn dot isn't swallowed by 34 St's.
