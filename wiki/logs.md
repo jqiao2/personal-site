@@ -231,3 +231,4 @@ wiki across every iteration, even reverted ones).
 2026-12-03 — Subway map track now comes from OSM route relations instead of GTFS shapes; don't pin OSM slices to stops, bundle at 40 m (0031).
 2026-12-03 — PATH, NJ Transit, Metro-North and LIRR on the Map view and loggable: OSM track + GTFS stations, segments from a track-graph walk (0031).
 - 2026-12-03 — /subway: station-to-station ride logging; regional rides span the whole railroad because trunk segments belong to one line (0031).
+2026-12-04 — Flight poster library is a map: poster city names are OurAirports municipalities, so places come from scripts/generate-flight-poster-places.mjs (rerun after packing); no MapTiler key → bundled Natural Earth 110m land.

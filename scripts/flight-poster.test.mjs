@@ -2,7 +2,7 @@
 //
 // Run: node --import ./scripts/ts-hook.mjs scripts/flight-poster.test.mjs
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG, adminView, parseConfigForm, posterConfig, syncBody } from '../src/lib/flight-poster.ts';
+import { DEFAULT_CONFIG, adminView, parseConfigForm, placeCities, posterConfig, syncBody } from '../src/lib/flight-poster.ts';
 
 const FIELDS = {
 	lat: '40.75',
@@ -107,5 +107,18 @@ assert.deepEqual(
 );
 
 assert.equal(v.pending, 'Tokyo');
+
+// The map plots what it has coordinates for and lists the rest.
+const { placed, unplaced } = placeCities(v.cities, { tokyo: { iata: 'HND', lat: 35.55, lon: 139.78 } });
+
+assert.deepEqual(
+	placed.map((x) => [x.slug, x.iata, x.pending]),
+	[['tokyo', 'HND', true]],
+);
+
+assert.deepEqual(
+	unplaced.map((x) => x.slug),
+	['london'],
+);
 
 console.log('flight-poster: ok');

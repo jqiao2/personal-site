@@ -4,6 +4,7 @@
 // home network), so everything here is read from or queued for its next poll —
 // see /api/flight-poster/sync.
 import Layout from '../../../layouts/Layout.astro';
+import FlightPosterLibraryMap from '../../../components/FlightPosterLibraryMap.astro';
 import { requireOwner } from '../../../lib/auth';
 import { adminView, boardTime } from '../../../lib/flight-poster';
 import { getPoster } from '../../../lib/flight-poster-db';
@@ -94,21 +95,25 @@ const f = v.current?.flight;
 		)
 	}
 	{v.cities.length === 0 && <p class="meta">No cities reported yet.</p>}
-	<ul class="cities">
-		{
-			v.cities.map((city) => (
-				<li class:list={{ current: city.current, pending: city.pending }}>
-					<form method="post" action="/api/flight-poster">
-						<input type="hidden" name="action" value="show" />
-						<input type="hidden" name="slug" value={city.slug} />
-						<button type="submit" disabled={city.current || undefined} title={city.current ? 'On the wall now' : `Show ${city.name}`}>
-							{city.name}
-						</button>
-					</form>
-				</li>
-			))
-		}
-	</ul>
+	{v.cities.length > 0 && <FlightPosterLibraryMap cities={v.cities} />}
+	<details class="all" hidden={v.cities.length === 0 || undefined}>
+		<summary>All {v.cities.length} as a list</summary>
+		<ul class="cities">
+			{
+				v.cities.map((city) => (
+					<li class:list={{ current: city.current, pending: city.pending }}>
+						<form method="post" action="/api/flight-poster">
+							<input type="hidden" name="action" value="show" />
+							<input type="hidden" name="slug" value={city.slug} />
+							<button type="submit" disabled={city.current || undefined} title={city.current ? 'On the wall now' : `Show ${city.name}`}>
+								{city.name}
+							</button>
+						</form>
+					</li>
+				))
+			}
+		</ul>
+	</details>
 
 	<h2 id="settings">Behavior</h2>
 	<form method="post" action="/api/flight-poster" class="settings">
@@ -239,6 +244,16 @@ const f = v.current?.flight;
 	.now__city {
 		font-size: 1.6rem;
 		margin: 0;
+	}
+
+	.all {
+		margin: 0.75rem 0 0;
+		font-size: 0.9rem;
+	}
+
+	.all summary {
+		cursor: pointer;
+		color: var(--ink-soft);
 	}
 
 	.cities {
