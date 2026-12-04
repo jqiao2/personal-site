@@ -49,7 +49,7 @@ export function isPanelAspect(c: Crop, width: number, height: number): boolean {
 
 const COLUMNS = 'id, source, title, city, iata, image_path, width, height, crop, cropped_at';
 
-/** Every poster. Paged: PostgREST stops at 1000 rows and there are ~1,400. */
+/** Every real poster. Generated ("drawn") ones are drawn for the frame already, so they're left out. Paged: PostgREST stops at 1000 rows. */
 export async function listCropPosters(): Promise<CropPoster[]> {
 	const out: CropPoster[] = [];
 	const PAGE = 1000;
@@ -58,6 +58,7 @@ export async function listCropPosters(): Promise<CropPoster[]> {
 		const { data, error } = await supabaseAdmin
 			.from('flight_poster_crops')
 			.select(COLUMNS)
+			.neq('source', 'drawn')
 			.order('city')
 			.order('id')
 			.range(from, from + PAGE - 1);

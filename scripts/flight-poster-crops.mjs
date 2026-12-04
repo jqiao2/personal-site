@@ -3,7 +3,7 @@
 //   node --env-file=.env scripts/flight-poster-crops.mjs upload <poster-crawler/data> [--force]
 //   node --env-file=.env scripts/flight-poster-crops.mjs export <crops.json>
 //
-// upload: for every poster in the crawler's manifest.json, put a 1600 px
+// upload: for every real (not generated) poster in the crawler's manifest.json, put a 1600 px
 // preview and a 300 px thumbnail in R2 (flight-poster/src/, flight-poster/thumb/)
 // and a row in flight_poster_crops, so /projects/flight-poster/crop can show
 // it. Saved crops are never touched. Posters already uploaded are skipped
@@ -120,7 +120,8 @@ async function upload(dataDir, force) {
 	let missing = 0;
 	let bytes = 0;
 	const meta = [];
-	const queue = [...manifest];
+	// Generated posters are drawn at the frame's shape already: nothing to crop.
+	const queue = manifest.filter((e) => e.source !== 'drawn');
 
 	async function one(e) {
 		const iata = e.airport.iata.toUpperCase();
