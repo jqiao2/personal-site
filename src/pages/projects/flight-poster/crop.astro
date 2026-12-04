@@ -62,6 +62,11 @@ const sources = [...new Set(posters.map((p) => p.source))].sort();
 							<button type="button" data-fit title="Show the whole poster, padded white (W)">Whole poster</button>
 						</div>
 						<div class="pc-row">
+							<label class="pc-check" title="The black or white edge left by the scanner, found automatically">
+								<input type="checkbox" data-border-toggle /> Remove scan border
+							</label>
+						</div>
+						<div class="pc-row">
 							<button type="button" class="pc-primary" data-save-next title="Enter">Save and next</button>
 							<button type="button" data-save>Save</button>
 						</div>
@@ -236,6 +241,10 @@ const sources = [...new Set(posters.map((p) => p.source))].sort();
 		gap: 0.2rem;
 		margin: 1rem 0 0.75rem;
 		font-size: 0.9rem;
+	}
+
+	.pc-row[hidden] {
+		display: none;
 	}
 
 	.pc-row {

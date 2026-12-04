@@ -1,6 +1,7 @@
 // The crop page's client: a grid of every poster, and an editor that pans and
 // zooms one inside a 3:4 frame and saves it to /api/flight-poster/crops.
 import {
+	boundsOf,
 	clampFrame,
 	containFrame,
 	containWidth,
@@ -12,8 +13,10 @@ import {
 	toCrop,
 	zoomAbout,
 	zoomOf,
+	type Bounds,
 	type Crop,
 	type Frame,
+	type Rect,
 } from '../lib/poster-frame';
 import { ditherToInks } from './eink-preview';
 
@@ -28,6 +31,7 @@ interface Poster {
 	width: number;
 	height: number;
 	crop: Crop | null;
+	trim: Rect | null;
 	croppedAt: string | null;
 }
 
@@ -55,6 +59,19 @@ function place(img: HTMLImageElement, f: Frame, w: number, h: number, boxW: numb
 	img.style.top = `${-f.y * s}px`;
 }
 
+/** Hide everything outside `clip` (fractions of the image): the scan border. */
+function clipTo(img: HTMLImageElement, clip: Rect | null) {
+	img.style.clipPath = clip
+		? `inset(${clip.y * 100}% ${(1 - clip.x - clip.w) * 100}% ${(1 - clip.y - clip.h) * 100}% ${clip.x * 100}%)`
+		: '';
+}
+
+/** A saved crop's clip: the one it was saved with, else (crops from before trims) the poster's trim. */
+const savedClip = (p: Poster): Rect | null => (p.crop && p.crop.clip !== undefined ? p.crop.clip : p.trim);
+
+/** Where the frame may move: inside the scan border unless it's kept. */
+const boundsFor = (p: Poster, clip: Rect | null): Bounds => boundsOf(clip, p.width, p.height);
+
 /** The same placement in percentages, for the grid's thumbnails at any size. */
 function placePercent(img: HTMLImageElement, f: Frame, w: number, h: number) {
 	const fh = frameHeight(f.cw);
@@ -75,6 +92,7 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 	const image = $<HTMLImageElement>(root, '[data-image]');
 	const glass = $<HTMLCanvasElement>(root, '[data-glass]');
 	const glassToggle = $<HTMLInputElement>(root, '[data-glass-toggle]');
+	const borderToggle = $<HTMLInputElement>(root, '[data-border-toggle]');
 	const zoom = $<HTMLInputElement>(root, '[data-zoom]');
 	const zoomLabel = $<HTMLElement>(root, '[data-zoom-label]');
 	const status = $<HTMLElement>(root, '[data-status]');
@@ -118,7 +136,11 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		img.alt = '';
 		img.loading = 'lazy';
 		img.decoding = 'async';
-		placePercent(img, p.crop ? fromCrop(p.crop, p.width, p.height) : defaultFrame(p.width, p.height), p.width, p.height);
+		const clip = savedClip(p);
+		const b = boundsFor(p, clip);
+
+		placePercent(img, p.crop ? fromCrop(p.crop, p.width, p.height, b) : containFrame(b), p.width, p.height);
+		clipTo(img, clip);
 		thumb.append(img);
 
 		const name = document.createElement('span');
@@ -191,8 +213,12 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 
 	// ---------------------------------------------------------------- editor
 
-	const zoomRange = (p: Poster) => ({
-		lo: Math.log(coverWidth(p.width, p.height) / containWidth(p.width, p.height)),
+	/** The open poster's clip (its trim, or null with the border kept) and the frame's bounds. */
+	let clip: Rect | null = null;
+	let bounds: Bounds = { x: 0, y: 0, w: 1, h: 1 };
+
+	const zoomRange = () => ({
+		lo: Math.log(coverWidth(bounds) / containWidth(bounds)),
 		hi: Math.log(MAX_ZOOM),
 	});
 
@@ -200,9 +226,10 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		if (!current || !frame) return;
 
 		place(image, frame, current.width, current.height, frameEl.clientWidth);
+		clipTo(image, clip);
 
-		const z = zoomOf(frame, current.width, current.height);
-		const { lo, hi } = zoomRange(current);
+		const z = zoomOf(frame, bounds);
+		const { lo, hi } = zoomRange();
 
 		zoom.value = String(hi === lo ? 0 : (Math.log(z) - lo) / (hi - lo));
 		zoomLabel.textContent = z < 0.995 ? `${Math.round(z * 100)}% (padded white)` : `${z.toFixed(2)}×`;
@@ -219,13 +246,13 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 				? 'Unsaved changes'
 				: when
 					? `Saved ${when}`
-					: 'Not saved yet: this is the centered fill the packer uses by default';
+					: 'Not saved yet: the whole poster, as the packer does by default';
 	}
 
 	function set(f: Frame) {
 		if (!current) return;
 
-		frame = clampFrame(f, current.width, current.height);
+		frame = clampFrame(f, bounds);
 		dirty = true;
 		draw();
 		setStatus();
@@ -236,8 +263,14 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		const prev = current;
 
 		current = p;
-		frame = p.crop ? fromCrop(p.crop, p.width, p.height) : defaultFrame(p.width, p.height);
+		clip = savedClip(p);
+		bounds = boundsFor(p, clip);
+		frame = p.crop ? fromCrop(p.crop, p.width, p.height, bounds) : containFrame(bounds);
 		dirty = false;
+		const borderRow = borderToggle.closest<HTMLElement>('.pc-row');
+
+		if (borderRow) borderRow.hidden = !p.trim;
+		borderToggle.checked = Boolean(clip);
 
 		if (!keepOrder) order = visible();
 
@@ -284,7 +317,10 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		if (!current || !frame || saving) return;
 
 		const p = current;
-		const crop = toCrop(frame, p.width, p.height);
+		const crop: Crop = toCrop(frame, p.width, p.height);
+
+		// Only a scan with a border records whether it was kept.
+		if (p.trim) crop.clip = clip;
 
 		saving = true;
 		setStatus();
@@ -404,7 +440,24 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 
 			ctx.fillStyle = '#fff';
 			ctx.fillRect(0, 0, glass.width, glass.height);
-			ctx.drawImage(img, -f.x * s, -f.y * s, p.width * s, p.height * s);
+			// Only the part inside the clip: the scan border reads as white padding, as packed.
+			const c = clip ?? { x: 0, y: 0, w: 1, h: 1 };
+			const kx = img.naturalWidth / p.width;
+			const ky = img.naturalHeight / p.height;
+			const sx = c.x * p.width;
+			const sy = c.y * p.height;
+
+			ctx.drawImage(
+				img,
+				sx * kx,
+				sy * ky,
+				c.w * p.width * kx,
+				c.h * p.height * ky,
+				(sx - f.x) * s,
+				(sy - f.y) * s,
+				c.w * p.width * s,
+				c.h * p.height * s,
+			);
 			ditherToInks(glass);
 		} catch {
 			glassToggle.checked = false;
@@ -412,6 +465,14 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 			status.textContent = 'E-ink preview needs CORS on the image bucket.';
 		}
 	}
+
+	borderToggle.addEventListener('change', () => {
+		if (!current || !frame) return;
+
+		clip = borderToggle.checked ? current.trim : null;
+		bounds = boundsFor(current, clip);
+		set(frame);
+	});
 
 	glassToggle.addEventListener('change', () => {
 		glass.hidden = !glassToggle.checked;
@@ -468,8 +529,7 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 					(pinch.frame.cw * pinch.dist) / Math.max(dist, 1),
 					pinch.frame.x + mid.x / ps,
 					pinch.frame.y + mid.y / ps,
-					current.width,
-					current.height,
+					bounds,
 				),
 			);
 		}
@@ -497,7 +557,7 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 			const s = frameEl.clientWidth / frame.cw;
 			const k = Math.exp(Math.max(-1, Math.min(1, e.deltaY / (e.deltaMode === 1 ? 10 : 300))));
 
-			set(zoomAbout(frame, frame.cw * k, frame.x + at.x / s, frame.y + at.y / s, current.width, current.height));
+			set(zoomAbout(frame, frame.cw * k, frame.x + at.x / s, frame.y + at.y / s, bounds));
 		},
 		{ passive: false },
 	);
@@ -508,7 +568,7 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 
 		const fh = frameHeight(frame.cw);
 
-		set(zoomAbout(frame, frame.cw / k, frame.x + frame.cw / 2, frame.y + fh / 2, current.width, current.height));
+		set(zoomAbout(frame, frame.cw / k, frame.x + frame.cw / 2, frame.y + fh / 2, bounds));
 	}
 
 	zoom.addEventListener('input', () => {
@@ -517,7 +577,7 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		const { lo, hi } = zoomRange(current);
 		const z = Math.exp(lo + Number(zoom.value) * (hi - lo));
 
-		zoomBy(z / zoomOf(frame, current.width, current.height));
+		zoomBy(z / zoomOf(frame, bounds));
 	});
 
 	// ---------------------------------------------------------------- buttons and keys
@@ -545,8 +605,8 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 		else if (t.hasAttribute('data-save')) save(false);
 		else if (t.hasAttribute('data-prev')) step(-1);
 		else if (t.hasAttribute('data-next')) step(1);
-		else if (t.hasAttribute('data-fill') && current) set(defaultFrame(current.width, current.height));
-		else if (t.hasAttribute('data-fit') && current) set(containFrame(current.width, current.height));
+		else if (t.hasAttribute('data-fill') && current) set(defaultFrame(bounds));
+		else if (t.hasAttribute('data-fit') && current) set(containFrame(bounds));
 		else if (t.hasAttribute('data-clear')) clear();
 		else if (t.hasAttribute('data-close')) close();
 	});
@@ -580,8 +640,8 @@ export function startCropEditor(root: HTMLElement, posters: Poster[]): void {
 			Enter: () => save(true),
 			'[': () => step(-1),
 			']': () => step(1),
-			f: () => set(defaultFrame(current!.width, current!.height)),
-			w: () => set(containFrame(current!.width, current!.height)),
+			f: () => set(defaultFrame(bounds)),
+			w: () => set(containFrame(bounds)),
 			Escape: close,
 		}));
 
