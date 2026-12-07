@@ -33,6 +33,11 @@ const picked: maplibregl.ExpressionSpecification = ['boolean', ['feature-state',
 
 const PICK = '#d9b45a'; // the page's gold
 
+// the line picked in the sidebar (highlight()): drawn bright over everything else, dimmed
+const lit: maplibregl.ExpressionSpecification = ['boolean', ['feature-state', 'hl'], false];
+
+const DIM = 0.22;
+
 // Unridden track is the service color faded into the (dark) ground, as the
 // diagram fades it into its pale one. An opaque color rather than line-opacity:
 // a segment is several pieces, and translucent pieces darken where their round
@@ -171,23 +176,31 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		map.addSource('rr', { type: 'geojson', data: rrLineGeoJSON(), promoteId: 'id', tolerance: 0 });
 		map.addSource('rr-st', { type: 'geojson', data: rrStationGeoJSON(), promoteId: 'id' });
 
-		for (const ferry of [false, true]) {
-			const paint: maplibregl.LineLayerSpecification['paint'] = {
-				'line-color': ['case', on, ['get', 'color'], ['get', 'faded']],
-				'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', on, 2, 1.4], 13, ['case', on, 3.2, 2.5], 16, ['case', on, 4.8, 4]],
-				'line-offset': offset,
-			};
+		// A railroad's lines share their trunk's track exactly (generate-regional-rail.mjs),
+		// one feature per line on top of each other, so the ridden one may sit under
+		// an unridden one. Every line is drawn faded first, then the ridden ones over
+		// it at full color.
+		for (const ridden of [false, true]) {
+			for (const ferry of [false, true]) {
+				const paint: maplibregl.LineLayerSpecification['paint'] = {
+					'line-color': ridden ? ['get', 'color'] : ['get', 'faded'],
+					'line-width': ridden ? ['interpolate', ['linear'], ['zoom'], 8, 2, 13, 3.2, 16, 4.8] : ['interpolate', ['linear'], ['zoom'], 8, 1.4, 13, 2.5, 16, 4],
+					'line-offset': offset,
+				};
 
-			if (ferry) paint['line-dasharray'] = [2, 1.4];
+				if (ridden) paint['line-opacity'] = ['case', on, 1, 0];
 
-			map.addLayer({
-				id: ferry ? 'rr-ferry' : 'rr',
-				type: 'line',
-				source: 'rr',
-				filter: ['==', ['get', 'ferry'], ferry],
-				layout: { 'line-cap': ferry ? 'butt' : 'round', 'line-join': 'round' },
-				paint,
-			});
+				if (ferry) paint['line-dasharray'] = [2, 1.4];
+
+				map.addLayer({
+					id: 'rr' + (ferry ? '-ferry' : '') + (ridden ? '-on' : ''),
+					type: 'line',
+					source: 'rr',
+					filter: ['==', ['get', 'ferry'], ferry],
+					layout: { 'line-cap': ferry ? 'butt' : 'round', 'line-join': 'round' },
+					paint,
+				});
+			}
 		}
 
 		map.addLayer({
@@ -215,6 +228,17 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			source: 'seg',
 			paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 9, 'line-offset': offset },
 		});
+
+		// the line picked in the sidebar, at full color over the dimmed rest, ridden or not
+		for (const src of ['rr', 'seg']) {
+			map.addLayer({
+				id: src + '-hl',
+				type: 'line',
+				source: src,
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+				paint: { 'line-color': ['get', 'color'], 'line-opacity': ['case', lit, 1, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.6, 13, 4.2, 16, 6.4], 'line-offset': offset },
+			});
+		}
 
 		// the ride being picked, over every line: a pale casing, then the line at full color
 		for (const src of ['rr', 'seg']) {
@@ -312,6 +336,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		loaded = true;
 
 		if (pending) show(pending);
+		else paintHl();
 	});
 
 	// a station sits on top of its lines, so it wins a click
@@ -391,6 +416,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		}
 
 		paintPick();
+		paintHl();
 	}
 
 	// feature-state merges, so `pick` sits beside `on` and show() clearing both puts it back
@@ -413,5 +439,67 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		if (loaded) paintPick();
 	}
 
-	return { show, preview, resize: () => map.resize() };
+	// ---- the line picked in the sidebar ----
+	let hl: { segs: string[]; sts: (number | string)[] } | null = null;
+
+	// what dims while a line is picked, and how: [layer, paint property]
+	const DIMMED: [string, string][] = [
+		['seg', 'line-opacity'], ['rr', 'line-opacity'], ['rr-ferry', 'line-opacity'],
+		['st', 'circle-opacity'], ['st', 'circle-stroke-opacity'], ['rr-st', 'circle-opacity'], ['rr-st', 'circle-stroke-opacity'],
+		['link', 'line-opacity'], ['link-edge', 'line-opacity'],
+	];
+
+	function paintHl() {
+		for (const [layer, prop] of DIMMED) {
+			// SAFETY: every entry names a paint property of its layer's type.
+			map.setPaintProperty(layer, prop as 'line-opacity', hl ? ['case', lit, 1, DIM] : 1);
+		}
+
+		// the ridden overlays: a ridden stretch of another line dims with the rest
+		for (const layer of ['rr-on', 'rr-ferry-on']) map.setPaintProperty(layer, 'line-opacity', hl ? ['case', on, ['case', lit, 1, DIM], 0] : ['case', on, 1, 0]);
+
+		if (!hl) return;
+
+		for (const id of hl.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { hl: true });
+
+		for (const id of hl.sts) {
+			if (RR_ST_IDS.has(String(id))) { map.setFeatureState({ source: 'rr-st', id }, { hl: true }); continue; }
+
+			map.setFeatureState({ source: 'st', id: Number(id) }, { hl: true });
+			map.setFeatureState({ source: 'link', id: Number(id) }, { hl: true });
+		}
+	}
+
+	/**
+	 * Pick a line (its segments and stations) to see its whole route: it is drawn
+	 * bright, everything else dims, and the map jumps to fit it. null clears it.
+	 */
+	function highlight(segs: string[] | null, sts: (number | string)[] = []) {
+		if (loaded && hl) {
+			for (const id of hl.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { hl: false });
+
+			for (const id of hl.sts) {
+				if (RR_ST_IDS.has(String(id))) { map.setFeatureState({ source: 'rr-st', id }, { hl: false }); continue; }
+
+				map.setFeatureState({ source: 'st', id: Number(id) }, { hl: false });
+				map.setFeatureState({ source: 'link', id: Number(id) }, { hl: false });
+			}
+		}
+
+		hl = segs && { segs, sts };
+
+		if (!loaded) return;
+		paintHl();
+
+		if (!segs) return;
+
+		// the whole route in view, at once (the site does not move: no flight there)
+		const pts = segs.flatMap((id) => (RR_SEG_IDS.has(id) ? RR_SEGS.find((sg) => sg.id === id)!.p : (LINES[id] ?? [])).flatMap((pc) => pc.c));
+
+		if (!pts.length) return;
+		const lons = pts.map((c) => c[0]), lats = pts.map((c) => c[1]);
+		map.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { padding: 40, duration: 0 });
+	}
+
+	return { show, preview, highlight, resize: () => map.resize() };
 }

@@ -37,7 +37,8 @@ const FEEDS = {
 };
 
 // [code, railroad, line, color, OSM relation ids, GTFS routes]. Colors are each
-// railroad's own.
+// railroad's own (NJ Transit, Metro-North and the LIRR draw in one color each:
+// ONE_COLOR in step 4).
 const LINES = [
   ["P-NWK", "PATH", "Newark–World Trade Center", "#d93a30", [1468867, 7943864], ["862"]],
   ["P-HOB33", "PATH", "Hoboken–33 St", "#4d92fb", [1468831, 7943884], ["859"]],
@@ -480,7 +481,29 @@ for (const [railroad, { key, url }] of Object.entries(FERRIES)) {
 }
 
 // ---- 4. side-by-side slots where lines share track, as the subway's ----
-const sections = sectionLines(segs, [...LINES.map(([code]) => code), ...ferryCodes], { sameTrack: 40, merge: 45 });
+// NJ Transit, Metro-North and the LIRR are drawn one color each, a railroad as
+// one network: its lines' shared trunk (the LIRR's six branches from Penn
+// Station to Jamaica) is one line on the map, not a fan of six. So these
+// railroads are bundled as one service each, and a stretch two of their lines
+// both run between the same two stations is bundled once and drawn on the same
+// track for both. The segments stay per line: the saved log keeps its ids, and
+// the page lights the shared stretch if any line's segment on it is ridden.
+// PATH and the ferries keep a color and a slot per line.
+const ONE_COLOR = { "NJ Transit": "#f58025", "Metro-North": "#4f86d9", LIRR: "#9a7fd1" };
+
+const railroadOf = Object.fromEntries(lines.map((l) => [l.code, l.railroad]));
+
+const trunkOf = (sg) => (ONE_COLOR[railroadOf[sg.svc]] ? railroadOf[sg.svc] + "|" + sg.a + "|" + sg.b : sg.id);
+
+const drawn = new Map(); // trunk key -> the one segment bundled for it
+
+for (const s of segs) if (!drawn.has(trunkOf(s.sg))) drawn.set(trunkOf(s.sg), { sg: { ...s.sg, id: trunkOf(s.sg), svc: ONE_COLOR[railroadOf[s.sg.svc]] ? railroadOf[s.sg.svc] : s.sg.svc }, pts: s.pts });
+
+const order = [...new Set([...LINES.map(([code, railroad]) => (ONE_COLOR[railroad] ? railroad : code)), ...ferryCodes])];
+
+const trunkSections = sectionLines([...drawn.values()], order, { sameTrack: 40, merge: 45 });
+
+const sections = Object.fromEntries(segs.map(({ sg }) => [sg.id, trunkSections[trunkOf(sg)]]));
 
 const toLonLat = ([x, y]) => round([LON(x), LAT(y)]);
 
@@ -488,7 +511,7 @@ const MI = 1609.344;
 
 const out = {
   lines: lines.map(({ code, railroad, name, color }) => {
-    const line = { id: code, railroad, name, color };
+    const line = { id: code, railroad, name, color: ONE_COLOR[railroad] ?? color };
 
     if (FERRIES[railroad]) line.ferry = true;
 

@@ -83,7 +83,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 						Every service is its own line. The A, C and E each run their own track down 8 Av. You can
 						log them independently. Click the station you got on at, then the one you got off at, and
 						pick the line you rode: every stretch between them is marked ridden. Click a single
-						stretch of line to mark just that. Export to back up.
+						stretch of line to mark just that. Click a line above to see its whole route on the map.
+						Export to back up.
 					</p>
 				</aside>
 			</div>
@@ -319,11 +320,31 @@ import SiteHeader from '../components/SiteHeader.astro';
 				grid-template-columns: repeat(2, 1fr);
 				gap: 12px 16px;
 			}
+			/* a sidebar row is a button: it picks its line out on the map */
+			.sm-row,
+			.sm-rr-row {
+				border: 1px solid transparent;
+				border-radius: 8px;
+				background: none;
+				margin: -4px;
+				padding: 3px;
+				text-align: left;
+				cursor: pointer;
+			}
 			.sm-row {
 				display: grid;
 				grid-template-columns: 26px 1fr;
 				align-items: center;
 				gap: 9px;
+			}
+			.sm-row:hover,
+			.sm-rr-row:hover {
+				background: #2a1517;
+			}
+			.sm-row[aria-pressed='true'],
+			.sm-rr-row[aria-pressed='true'] {
+				border-color: #d9b45a;
+				background: #3a1d1f;
 			}
 			.sm-bullet {
 				width: 26px;
@@ -541,9 +562,24 @@ import SiteHeader from '../components/SiteHeader.astro';
 				return Object.assign(document.createElement('span'), { className: 'sm-chip', style: 'background:' + color });
 			}
 
+			// A railroad drawn in one color draws a stretch its lines share once
+			// (generate-regional-rail.mjs): the LIRR's branches between Penn Station and
+			// Jamaica are one line. Each line keeps its own segment there, so the
+			// stretch is all of them: ridden if any is, named for all, clicked as one.
+			const trunkKey = (sg: (typeof RR_SEGS)[number]) => [rrLine[sg.l].railroad, rrLine[sg.l].color, sg.a, sg.b].join('|');
+
+			const trunks = new Map<string, string[]>();
+
+			for (const sg of RR_SEGS) trunks.set(trunkKey(sg), [...(trunks.get(trunkKey(sg)) ?? []), sg.id]);
+
+			const trunkOf = (id: string) => trunks.get(trunkKey(rrSeg[id]))!;
+
+			const trunkRidden = (id: string) => trunkOf(id).some((m) => marks.seg[m]);
+
 			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
-				const sg = rrSeg[id], ln = rrLine[sg.l];
-				placeTip([chip(ln.color), (ln.name === ln.railroad ? ln.name : ln.railroad + ' ' + ln.name) + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (marks.seg[id] ? ' · ridden' : '')], e);
+				const sg = rrSeg[id], ln = rrLine[sg.l], names = trunkOf(id).map((m) => rrLine[rrSeg[m].l].name);
+				const label = names.length > 1 ? ln.railroad + ' ' + names.join(', ') : ln.name === ln.railroad ? ln.name : ln.railroad + ' ' + ln.name;
+				placeTip([chip(ln.color), label + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (trunkRidden(id) ? ' · ridden' : '')], e);
 			}
 
 			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
@@ -566,8 +602,38 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const rowsWrap = document.getElementById('sm-rows')!;
 
+			// Clicking a row picks its line out on the map, whole route at once; again,
+			// or Esc, puts the map back.
+			let lit: string | null = null;
+
+			const rowButtons: Record<string, HTMLElement> = {};
+
+			function rowButton(key: string, title: string) {
+				const b = Object.assign(document.createElement('button'), { type: 'button', title });
+				b.setAttribute('aria-pressed', 'false');
+				b.addEventListener('click', () => lightLine(lit === key ? null : key));
+				rowButtons[key] = b;
+
+				return b;
+			}
+
+			function lightLine(key: string | null) {
+				if (lit) rowButtons[lit].setAttribute('aria-pressed', 'false');
+				lit = key;
+
+				if (key) rowButtons[key].setAttribute('aria-pressed', 'true');
+				paintLit();
+			}
+
+			// the lit line's segments and stations: a subway service's, or a whole railroad's
+			function paintLit() {
+				if (!lit) return geo?.highlight(null);
+				const segs: { id: string; a: number | string; b: number | string }[] = lit.startsWith('rr:') ? RR_SEGS.filter((sg) => rrLine[sg.l].railroad === lit!.slice(3)) : SEGMENTS.filter((sg) => sg.svc === lit);
+				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))]);
+			}
+
 			SERVICES.forEach((sv) => {
-				const row = document.createElement('div');
+				const row = rowButton(sv.svc, 'Show the ' + sv.svc + ' on the map');
 				row.className = 'sm-row';
 				const bullet = makeBullet(sv.svc, sv.color);
 				const info = document.createElement('div');
@@ -595,7 +661,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 			const rrWrap = document.getElementById('sm-rr-rows')!;
 
 			RAILROADS.forEach((rr) => {
-				const row = Object.assign(document.createElement('div'), { className: 'sm-rr-row' });
+				const row = rowButton('rr:' + rr, 'Show ' + rr + ' on the map');
+				row.className = 'sm-rr-row';
 				const pct = document.createElement('b');
 				const bar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
 				const barIn = document.createElement('div');
@@ -609,11 +676,12 @@ import SiteHeader from '../components/SiteHeader.astro';
 			function renderRegional() {
 				const per: Record<string, { t: number; r: number }> = Object.fromEntries(RAILROADS.map((rr) => [rr, { t: 0, r: 0 }]));
 				let total = 0, ridden = 0;
-				RR_SEGS.forEach((sg) => {
-					const p = per[rrLine[sg.l].railroad];
+				// a shared stretch counts once, at its first line's length
+				trunks.forEach(([id]) => {
+					const sg = rrSeg[id], p = per[rrLine[sg.l].railroad];
 					p.t += sg.mi; total += sg.mi;
 
-					if (marks.seg[sg.id]) { p.r += sg.mi; ridden += sg.mi; }
+					if (trunkRidden(id)) { p.r += sg.mi; ridden += sg.mi; }
 				});
 				RAILROADS.forEach((rr) => {
 					const p = per[rr], pct = p.t ? Math.round((100 * p.r) / p.t) : 0;
@@ -652,8 +720,17 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			// ---- marking ----
 			function markSeg(id: string) {
-				if (marks.seg[id]) delete marks.seg[id]; else marks.seg[id] = 1;
-				saved(saveMark('segment', id, !!marks.seg[id]));
+				// a shared regional stretch: unmark every line's segment on it, or mark the one clicked
+				const ridden = rrSeg[id] ? trunkOf(id).filter((m) => marks.seg[m]) : marks.seg[id] ? [id] : [];
+
+				if (ridden.length) {
+					for (const m of ridden) delete marks.seg[m];
+					saved(saveMarks('segment', ridden, false));
+				} else {
+					marks.seg[id] = 1;
+					saved(saveMark('segment', id, true));
+				}
+
 				renderSidebar();
 			}
 
@@ -688,7 +765,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const ride = () => (pick?.to ? pick.rides[pick.i] : undefined);
 
-			const allRidden = (r: Ride) => r.segs.every((id) => marks.seg[id]);
+			const allRidden = (r: Ride) => r.segs.every((id) => (rrSeg[id] ? trunkRidden(id) : marks.seg[id]));
 
 			// light the picked ride on the map (kept here too, for a map that is still loading)
 			function setPreview(segs: string[], sts: string[]) {
@@ -739,22 +816,27 @@ import SiteHeader from '../components/SiteHeader.astro';
 				setPreview(r.segs, [pick.from, pick.to]);
 			}
 
-			// Logging marks the ride's stretches ridden and its two ends visited, then
-			// starts the next ride where this one got off: a change of trains is one more click.
+			// Logging marks the ride's stretches ridden and its two ends visited, and
+			// clears the pick: the next ride starts from whichever station is clicked next.
 			function logRide() {
 				const r = ride();
 
 				if (!pick?.to || !r) return;
 				const on = !allRidden(r), ends = [pick.from, pick.to].filter((id) => !marks.st[id]);
 
-				for (const id of r.segs) if (on) marks.seg[id] = 1; else delete marks.seg[id];
-				saved(saveMarks('segment', r.segs, on));
+				// unmarking takes a shared stretch off whichever of its lines it was logged on
+				const segs = on ? r.segs : r.segs.flatMap((id) => (rrSeg[id] ? trunkOf(id) : [id])).filter((id) => marks.seg[id]);
+
+				for (const id of segs) if (on) marks.seg[id] = 1; else delete marks.seg[id];
+				saved(saveMarks('segment', segs, on));
 
 				if (on) {
 					for (const id of ends) marks.st[id] = 1;
 					saved(saveMarks('station', ends, true));
-					pick = { from: pick.to, to: null, rides: [], i: 0 };
 				}
+
+				// done: nothing stays picked, so the next click starts the next ride
+				pick = null;
 
 				renderSidebar();
 			}
@@ -765,7 +847,11 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			document.getElementById('sm-ride-x')!.addEventListener('click', () => { pick = null; renderPick(); });
 
-			document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pick) { pick = null; renderPick(); } });
+			document.addEventListener('keydown', (e) => {
+				if (e.key !== 'Escape') return;
+
+				if (pick) { pick = null; renderPick(); } else if (lit) lightLine(null);
+			});
 
 			// ---- export / import ----
 			document.getElementById('sm-export')!.addEventListener('click', () => {
@@ -799,7 +885,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// MapLibre and the network's geometry load after the page, in their own chunk.
 			const geoEl = document.getElementById('sm-geo')!;
 
-			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void } | null = null;
+			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[]) => void } | null = null;
 
 			import('../scripts/subway-geo-map').then(({ mountGeoMap }) => {
 				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, pickStation, (h, e) => {
@@ -811,6 +897,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				});
 				geo.show(marks);
 				geo.preview(pickSegs, pickSts);
+				paintLit();
 			});
 
 			// ---- go ----
