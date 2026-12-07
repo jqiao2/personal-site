@@ -20,7 +20,23 @@ const OLD_KEY = 'mta-subway-log-v2';
 // phantom Canal St -> DeKalb Av is Jay St-MetroTech -> DeKalb Av; the B's DeKalb Av ->
 // 7 Av (Park Slope) is Atlantic Av -> 7 Av; the R's DeKalb Av -> Union St is DeKalb Av ->
 // Atlantic Av; the A's 104 St -> Aqueduct Racetrack is Rockaway Blvd -> 104 St.
-const RETIRED = { 'M|92633|93927': 'M|92633|92642', 'R|91885|92660': 'R|91876|91885', 'B|91885|92036': 'B|91894|92036', 'R|91885|91901': 'R|91885|91894', 'A|93552|93589': 'A|93543|93552' } satisfies Record<string, string>;
+// The LIRR's Greenport stretch is the Ronkonkoma Branch's, as in its timetable,
+// and Hillside Facility (employees only) is no station: Jamaica -> Hollis.
+const RETIRED = {
+	'M|92633|93927': 'M|92633|92642',
+	'R|91885|92660': 'R|91876|91885',
+	'B|91885|92036': 'B|91894|92036',
+	'R|91885|91901': 'R|91885|91894',
+	'A|93552|93589': 'A|93543|93552',
+	'GPT|li:129|li:179': 'RON|li:129|li:179',
+	'GPT|li:129|li:223': 'RON|li:129|li:223',
+	'GPT|li:176|li:223': 'RON|li:176|li:223',
+	'GPT|li:126|li:176': 'RON|li:126|li:176',
+	'GPT|li:126|li:190': 'RON|li:126|li:190',
+	'GPT|li:190|li:73': 'RON|li:190|li:73',
+	'HEM|li:102|li:86': 'HEM|li:102|li:89',
+	'HEM|li:86|li:89': 'HEM|li:102|li:89',
+} satisfies Record<string, string>;
 
 // Station ids the data folded into another: the same station in two railroads'
 // feeds (generate-regional-rail.mjs, SAME_STATION). NJ Transit's New York Penn

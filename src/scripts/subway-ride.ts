@@ -45,6 +45,13 @@ for (const sg of SEGMENTS) add(sg.svc, String(sg.a), String(sg.b), sg.id, MILES[
 
 const rrLine = Object.fromEntries(RR_LINES.map((l) => [l.id, l]));
 
+// The lines a rider picks, rows in the sidebar: every regional line but the
+// LIRR's City Terminal Zone. The LIRR's lines are its timetables' branches, and
+// each branch's timetable runs through to Penn, Grand Central or Atlantic
+// Terminal; the zone is only the stretch west of Jamaica they share, which
+// lineRoute adds to each branch.
+export const BRANCHES = RR_LINES.filter((l) => l.id !== 'CTZ');
+
 for (const l of RR_LINES) if (!lines.has('rr:' + l.railroad)) lines.set('rr:' + l.railroad, { key: 'rr:' + l.railroad, label: l.railroad, color: l.color, regional: true });
 
 for (const sg of RR_SEGS) add('rr:' + rrLine[sg.l].railroad, sg.a, sg.b, sg.id, sg.mi);
@@ -119,7 +126,7 @@ export function ridesBetween(from: number | string, to: number | string): Ride[]
 		if (!key.startsWith('rr:') || !g.has(a) || !g.has(b)) continue;
 		const railroad = key.slice(3), before = out.length;
 
-		for (const l of RR_LINES) {
+		for (const l of BRANCHES) {
 			if (l.railroad !== railroad) continue;
 			const lg = lineGraph(l.id);
 
@@ -144,12 +151,10 @@ export function ridesBetween(from: number | string, to: number | string): Ride[]
 // a trunk, the generator's station walk may leave a stretch on one line's
 // segments only (the Ronkonkoma Branch's run from Jamaica to Hicksville). Each
 // hole is filled with the railroad's shortest track between the pieces, and a
-// LIRR branch that stops at Jamaica (the GTFS cuts its trips there) runs on
-// through the City Terminal Zone to the terminals its trains reach.
+// LIRR branch through Jamaica (the GTFS cuts its trips there) runs on through
+// the City Terminal Zone to Penn Station, Grand Central and Atlantic Terminal,
+// as its timetable does.
 const CITY = 'CTZ', JAMAICA = 'li:102';
-
-// Penn Station, Grand Central, Atlantic Terminal
-const TERMINALS = new Set(['li:237', 'mn:1', 'li:241']);
 
 /** Shortest path from any of `from` to any of `to` over graph g. */
 function link(g: Map<string, Edge[]>, from: Set<string>, to: Set<string>) {
@@ -186,12 +191,9 @@ export function lineRoute(id: string) {
 	const line = rrLine[id], g = graphs.get('rr:' + line.railroad)!;
 	let own = RR_SEGS.filter((sg) => sg.l === id);
 
-	if (line.railroad === 'LIRR' && id !== CITY && own.some((sg) => sg.a === JAMAICA || sg.b === JAMAICA)) {
-		const cityOwn = RR_SEGS.filter((sg) => sg.l === CITY);
-
-		// unless the branch reaches a terminal on its own
-		if (!own.some((sg) => TERMINALS.has(sg.a) || TERMINALS.has(sg.b))) own = [...own, ...cityOwn];
-	}
+	// every branch's timetable through Jamaica serves all three terminals, even one
+	// whose own track already reaches Penn (the Ronkonkoma Branch's)
+	if (line.railroad === 'LIRR' && id !== CITY && own.some((sg) => sg.a === JAMAICA || sg.b === JAMAICA)) own = [...own, ...RR_SEGS.filter((sg) => sg.l === CITY)];
 
 	const segs = new Set(own.map((sg) => sg.id)), byId = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
 

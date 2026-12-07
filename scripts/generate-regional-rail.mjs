@@ -58,7 +58,10 @@ const LINES = [
   ["HUD", "Metro-North", "Hudson", "#009b3a", [1186686], ["Hudson"]],
   ["NH", "Metro-North", "New Haven", "#ee0034", [1260624, 13422030, 13422031], ["New Haven"]],
   ["PJ", "LIRR", "Port Jefferson", "#006ec7", [1255264], ["Port Jefferson Branch"]],
-  ["RON", "LIRR", "Ronkonkoma", "#a626aa", [8325874, 21158270], ["Ronkonkoma Branch"]],
+  // The LIRR's lines are its timetables' branches (mta.info: LIRR timetables).
+  // The Ronkonkoma Branch timetable runs on to Greenport, which the GTFS keeps as
+  // a "Greenport Service" route of its own, on the Main Line's relation.
+  ["RON", "LIRR", "Ronkonkoma", "#a626aa", [8325874, 21158270, 3898476], ["Ronkonkoma Branch", "Greenport Service"]],
   ["BAB", "LIRR", "Babylon", "#00985f", [4509484, 4509485], ["Babylon Branch"]],
   ["MTK", "LIRR", "Montauk", "#00b2a9", [14264133], ["Montauk Branch"]],
   ["PW", "LIRR", "Port Washington", "#c60c30", [1834644], ["Port Washington Branch"]],
@@ -67,10 +70,11 @@ const LINES = [
   ["LB", "LIRR", "Long Beach", "#ff6319", [8712202, 8712203], ["Long Beach Branch"]],
   ["WH", "LIRR", "West Hempstead", "#00a1de", [3917588], ["West Hempstead Branch"]],
   ["OB", "LIRR", "Oyster Bay", "#00af3f", [1308975], ["Oyster Bay Branch"]],
-  // Ronkonkoma - Greenport, a service of its own in the GTFS, on the Main Line
-  ["GPT", "LIRR", "Greenport", "#a626aa", [3898476], ["Greenport Service"]],
   // The GTFS cuts every branch's trips at Jamaica: Penn Station, Grand Central
   // Madison, Atlantic Terminal and the stations between are this route alone.
+  // It is no branch (every branch's timetable runs on to the city terminals):
+  // the page uses it as the stretch west of Jamaica that the branches share,
+  // and lists no line or ride for it (ZONE_LINES in subway.astro).
   // Its track is the infrastructure relations: Main Line, the Penn Station and
   // Grand Central branches, the Atlantic Branch and the Long Island City Branch.
   ["CTZ", "LIRR", "City Terminal Zone", "#4d5357", [3898476, 15961261, 15399801, 3917581, 15961260], ["City Terminal Zone"]],
@@ -163,6 +167,10 @@ for (const [railroad, url] of Object.entries(FEEDS)) {
   fs.rmSync(dir, { recursive: true });
 }
 
+// Stops riders can't use: the LIRR's Hillside Facility is a yard stop, its
+// timetable "employees only".
+const CLOSED = new Set(["Hillside Facility"]);
+
 // A line's stations: those its routes serve, or with no routes listed, every
 // station of the railroad, kept later only if it sits on the line's rails.
 function stationsServed(railroad, routes) {
@@ -171,7 +179,7 @@ function stationsServed(railroad, routes) {
   if (!routes.length) return [...stations.values()];
   const ids = new Set(routes.flatMap((r) => [...(served.get(r) ?? [])]));
 
-  return [...stations.values()].filter((s) => ids.has(s.id));
+  return [...stations.values()].filter((s) => ids.has(s.id) && !CLOSED.has(s.name));
 }
 
 // ---- 1. per line: its track as a graph, and its stations ----

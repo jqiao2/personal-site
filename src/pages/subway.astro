@@ -647,7 +647,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { BULLETS } from '../scripts/subway-bullets.js';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
-			import { lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
+			import { BRANCHES, lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
 			import { routeStrip, stripPaths, type StripEdge } from '../scripts/subway-route-strip';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
@@ -761,7 +761,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			// which lines run over a stretch or call at a station: every line whose
 			// route (lineRoute: its own segments, holes filled) has it
-			const lineIds = RR_LINES.map((l) => l.id);
+			const lineIds = BRANCHES.map((l) => l.id);
 
 			const routeOf = Object.fromEntries(lineIds.map((l) => [l, { segs: new Set(lineRoute(l).segs), sts: new Set(lineRoute(l).sts) }]));
 
@@ -894,7 +894,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				} else if (key.startsWith('rr:')) {
 					badge.replaceChildren();
 					name = key.slice(3);
-					sub = RR_LINES.filter((l) => l.railroad === name).length + ' lines';
+					sub = BRANCHES.filter((l) => l.railroad === name).length + ' lines';
 				} else {
 					badge.replaceChildren(makeBullet(key, color));
 					name = key + ' train';
@@ -1009,7 +1009,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				// its lines, one row each, as the subway's services are
 				const lines = Object.assign(document.createElement('div'), { className: 'sm-rr-lines' });
 
-				for (const ln of RR_LINES.filter((l) => l.railroad === rr)) {
+				for (const ln of BRANCHES.filter((l) => l.railroad === rr)) {
 					const lr = rowButton('rl:' + ln.id, 'Show ' + ln.railroad + ' ' + ln.name + ' on the map');
 					lr.className = 'sm-row';
 					const info = Object.assign(document.createElement('div'), { className: 'sm-rowinfo' });
