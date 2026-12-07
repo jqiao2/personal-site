@@ -37,7 +37,8 @@ const FEEDS = {
 };
 
 // [code, railroad, line, color, OSM relation ids, GTFS routes]. Colors are each
-// railroad's own.
+// railroad's own (NJ Transit, Metro-North and the LIRR draw in one color each:
+// ONE_COLOR in step 4).
 const LINES = [
   ["P-NWK", "PATH", "Newark–World Trade Center", "#d93a30", [1468867, 7943864], ["862"]],
   ["P-HOB33", "PATH", "Hoboken–33 St", "#4d92fb", [1468831, 7943884], ["859"]],
@@ -480,22 +481,82 @@ for (const [railroad, { key, url }] of Object.entries(FERRIES)) {
 }
 
 // ---- 4. side-by-side slots where lines share track, as the subway's ----
-const sections = sectionLines(segs, [...LINES.map(([code]) => code), ...ferryCodes], { sameTrack: 40, merge: 45 });
+// NJ Transit, Metro-North and the LIRR are drawn one color each, a railroad as
+// one network: its lines' shared trunk (the LIRR's six branches from Penn
+// Station to Jamaica) is one line on the map, not a fan of six. So these
+// railroads are bundled as one service each, and a stretch two of their lines
+// both run between the same two stations is bundled once and drawn on the same
+// track for both. The segments stay per line: the saved log keeps its ids, and
+// the page lights the shared stretch if any line's segment on it is ridden.
+// PATH and the ferries keep a color and a slot per line.
+const ONE_COLOR = { "NJ Transit": "#f58025", "Metro-North": "#4f86d9", LIRR: "#9a7fd1" };
+
+const railroadOf = Object.fromEntries(lines.map((l) => [l.code, l.railroad]));
+
+const trunkOf = (sg) => (ONE_COLOR[railroadOf[sg.svc]] ? railroadOf[sg.svc] + "|" + sg.a + "|" + sg.b : sg.id);
+
+const drawn = new Map(); // trunk key -> the one segment bundled for it
+
+for (const s of segs) if (!drawn.has(trunkOf(s.sg))) drawn.set(trunkOf(s.sg), { sg: { ...s.sg, id: trunkOf(s.sg), svc: ONE_COLOR[railroadOf[s.sg.svc]] ? railroadOf[s.sg.svc] : s.sg.svc }, pts: s.pts });
+
+const order = [...new Set([...LINES.map(([code, railroad]) => (ONE_COLOR[railroad] ? railroad : code)), ...ferryCodes])];
+
+const trunkSections = sectionLines([...drawn.values()], order, { sameTrack: 40, merge: 45 });
+
+const sections = Object.fromEntries(segs.map(({ sg }) => [sg.id, trunkSections[trunkOf(sg)]]));
+
+// PATH runs under 6 Av from 33 St to 9 St, the same street as the subway's
+// B/D/F/M, which this bundler never sees: both were drawn on one centerline,
+// PATH over the orange. PATH's stretch there moves STEP_ASIDE slots to the west
+// of it, out from under the subway's line.
+const ASIDE = new Set(["p:26724", "p:26723", "p:26722", "p:26725"]); // 33 St, 23 St, 14 St, 9 St
+
+const STEP_ASIDE = 1.6;
+
+for (const { sg } of segs) {
+  if (!ASIDE.has(sg.a) || !ASIDE.has(sg.b)) continue;
+
+  for (const pc of sections[sg.id]) {
+    // the slot's sign is the right of the piece's own direction; west is right going north
+    const dy = pc.pts.at(-1)[1] - pc.pts[0][1], dx = pc.pts.at(-1)[0] - pc.pts[0][0];
+    pc.o += (dy - dx > 0 ? -1 : 1) * STEP_ASIDE;
+  }
+}
 
 const toLonLat = ([x, y]) => round([LON(x), LAT(y)]);
 
 const MI = 1609.344;
 
+// One building, two railroads' stations: each railroad's GTFS has its own stop
+// for it, and the second is folded into the first. Segment ids keep the
+// railroad's own stop (the saved log is keyed by them); only their ends move,
+// so a ride on either railroad starts and ends at the one marker. The marker
+// sits halfway between the two GTFS points. subway-marks.ts moves a visit
+// logged at a folded stop onto the one it went into.
+const SAME_STATION = {
+  "nj:105": "li:237", // NJ Transit's New York Penn Station -> the LIRR's Penn Station
+  "li:349": "mn:1", // the LIRR's Grand Central (Madison, under the terminal) -> Metro-North's Grand Central
+};
+
+const canon = (id) => SAME_STATION[id] ?? id;
+
+for (const [from, to] of Object.entries(SAME_STATION)) {
+  const a = stations.get(from), b = stations.get(to);
+
+  b.p = [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2];
+  stations.delete(from);
+}
+
 const out = {
   lines: lines.map(({ code, railroad, name, color }) => {
-    const line = { id: code, railroad, name, color };
+    const line = { id: code, railroad, name, color: ONE_COLOR[railroad] ?? color };
 
     if (FERRIES[railroad]) line.ferry = true;
 
     return line;
   }),
   stations: [...stations.values()].map((s) => ({ id: s.id, name: s.name, c: toLonLat(s.p) })),
-  segs: segs.map(({ sg, pts }) => ({ id: sg.id, l: sg.svc, a: sg.a, b: sg.b, mi: +(pathLen(pts) / MI).toFixed(3), p: sections[sg.id].map((pc) => ({ o: pc.o, c: pc.pts.map(toLonLat) })) })),
+  segs: segs.map(({ sg, pts }) => ({ id: sg.id, l: sg.svc, a: canon(sg.a), b: canon(sg.b), mi: +(pathLen(pts) / MI).toFixed(3), p: sections[sg.id].map((pc) => ({ o: pc.o, c: pc.pts.map(toLonLat) })) })),
 };
 
 fs.writeFileSync(

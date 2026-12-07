@@ -7,15 +7,16 @@
 // branching line takes the branch that reaches the other station. A trip with
 // a change of trains is two rides, logged one after the other.
 //
-// A regional ride is on a railroad ("the LIRR from Jamaica to Ronkonkoma"):
-// the generator gives shared trunk track to one line only, so the Ronkonkoma
-// Branch's own segments stop at Hicksville and a per-line ride could not reach
-// Jamaica. Over the whole railroad's track it can.
+// A regional ride is on one line too ("the Ronkonkoma Branch from Penn Station
+// to Hicksville"), over that line's route (lineRoute below: its own segments,
+// with the holes the generator leaves on shared trunks filled). Two stations
+// no one line joins fall back to the whole railroad's track.
 import { SEGMENTS, SERVICES, STATIONS } from './subway-data.js';
 import { MILES } from './subway-miles.js';
 import { RR_LINES, RR_SEGS, RR_STATIONS } from './regional-rail.js';
 
-export type RideLine = { key: string; label: string; color: string; regional: boolean };
+/** `rr`: the regional line's id ("PW"), when the ride is on one line. */
+export type RideLine = { key: string; label: string; color: string; regional: boolean; rr?: string };
 
 export type Ride = { line: RideLine; segs: string[]; stops: string[]; mi: number };
 
@@ -59,8 +60,8 @@ function rrColor(segs: string[], fallback: string) {
 	return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? fallback;
 }
 
-// subway services in the MTA's own order, then the regional lines
-const order = [...lines.keys()];
+// subway services in the MTA's own order, then the regional lines in the generator's
+const order = [...lines.keys(), ...RR_LINES.map((l) => 'rl:' + l.id)];
 
 // SAFETY: both lists map an id to its name string; fromEntries only loses the key type.
 export const stationName = Object.fromEntries([...STATIONS.map((s) => [String(s.id), s.name]), ...RR_STATIONS.map((s) => [s.id, s.name])]) as Record<string, string>;
@@ -107,14 +108,159 @@ export function ridesBetween(from: number | string, to: number | string): Ride[]
 	const out: Ride[] = [];
 
 	for (const [key, g] of graphs) {
-		if (!g.has(a) || !g.has(b)) continue;
+		if (key.startsWith('rr:') || !g.has(a) || !g.has(b)) continue;
 		const p = shortest(g, a, b);
 
-		const line = lines.get(key)!;
+		if (p) out.push({ line: lines.get(key)!, ...p });
+	}
 
-		if (p) out.push({ line: line.regional ? { ...line, color: rrColor(p.segs, line.color) } : line, ...p });
+	// regional: every line whose route joins the two, else the railroad's track
+	for (const [key, g] of graphs) {
+		if (!key.startsWith('rr:') || !g.has(a) || !g.has(b)) continue;
+		const railroad = key.slice(3), before = out.length;
+
+		for (const l of RR_LINES) {
+			if (l.railroad !== railroad) continue;
+			const lg = lineGraph(l.id);
+
+			if (!lg.has(a) || !lg.has(b)) continue;
+			const p = shortest(lg, a, b);
+
+			if (p) out.push({ line: { key: 'rl:' + l.id, label: l.name, color: l.color, regional: true, rr: l.id }, ...p });
+		}
+
+		if (out.length > before) continue;
+		const p = shortest(g, a, b), line = lines.get(key)!;
+
+		if (p) out.push({ line: { ...line, color: rrColor(p.segs, line.color) }, ...p });
 	}
 
 	// near-equal miles (the A and C down 8 Av) keep the MTA's order
 	return out.sort((x, y) => (Math.abs(x.mi - y.mi) > 0.05 * Math.min(x.mi, y.mi) ? x.mi - y.mi : order.indexOf(x.line.key) - order.indexOf(y.line.key)));
+}
+
+// ---- a regional line's whole route, for the sidebar's highlight ----
+// A line's own segments have holes: where several of a railroad's lines share
+// a trunk, the generator's station walk may leave a stretch on one line's
+// segments only (the Ronkonkoma Branch's run from Jamaica to Hicksville). Each
+// hole is filled with the railroad's shortest track between the pieces, and a
+// LIRR branch that stops at Jamaica (the GTFS cuts its trips there) runs on
+// through the City Terminal Zone to the terminals its trains reach.
+const CITY = 'CTZ', JAMAICA = 'li:102';
+
+// Penn Station, Grand Central, Atlantic Terminal
+const TERMINALS = new Set(['li:237', 'mn:1', 'li:241']);
+
+/** Shortest path from any of `from` to any of `to` over graph g. */
+function link(g: Map<string, Edge[]>, from: Set<string>, to: Set<string>) {
+	const dist = new Map([...from].map((n) => [n, 0])), prev = new Map<string, { at: string; seg: string }>(), done = new Set<string>();
+
+	for (;;) {
+		let u: string | null = null, best = Infinity;
+
+		for (const [n, d] of dist) if (!done.has(n) && d < best) { u = n; best = d; }
+
+		if (u === null) return null;
+
+		if (to.has(u)) {
+			const segs: string[] = [];
+
+			for (let at = u; !from.has(at); at = prev.get(at)!.at) segs.push(prev.get(at)!.seg);
+
+			return { segs, mi: best };
+		}
+
+		done.add(u);
+
+		for (const e of g.get(u) ?? []) if (best + e.mi < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, best + e.mi); prev.set(e.to, { at: u, seg: e.seg }); }
+	}
+}
+
+const routes = new Map<string, { segs: string[]; sts: string[] }>();
+
+/** A regional line's route: its segments, holes filled, and the stations on it. */
+export function lineRoute(id: string) {
+	const hit = routes.get(id);
+
+	if (hit) return hit;
+	const line = rrLine[id], g = graphs.get('rr:' + line.railroad)!;
+	let own = RR_SEGS.filter((sg) => sg.l === id);
+
+	if (line.railroad === 'LIRR' && id !== CITY && own.some((sg) => sg.a === JAMAICA || sg.b === JAMAICA)) {
+		const cityOwn = RR_SEGS.filter((sg) => sg.l === CITY);
+
+		// unless the branch reaches a terminal on its own
+		if (!own.some((sg) => TERMINALS.has(sg.a) || TERMINALS.has(sg.b))) own = [...own, ...cityOwn];
+	}
+
+	const segs = new Set(own.map((sg) => sg.id)), byId = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
+
+	// pieces of the line: stations joined by its segments
+	const parent = new Map<string, string>();
+
+	const find = (x: string): string => {
+		const p = parent.get(x) ?? x;
+
+		if (p === x) return x;
+		const r = find(p);
+		parent.set(x, r);
+
+		return r;
+	};
+
+	for (const sg of own) parent.set(find(sg.a), find(sg.b));
+
+	const pieces = new Map<string, Set<string>>();
+
+	for (const sg of own) {
+		for (const s of [sg.a, sg.b]) {
+			const r = find(s);
+
+			if (!pieces.has(r)) pieces.set(r, new Set());
+			pieces.get(r)!.add(s);
+		}
+	}
+
+	// grow from the biggest piece, joining the nearest other piece each time
+	const rest = [...pieces.values()].sort((a, b) => b.size - a.size), reached = new Set(rest.shift());
+
+	while (rest.length) {
+		const p = link(g, reached, new Set(rest.flatMap((r) => [...r])));
+
+		// a hole longer than this is two services, not a gap in one (Montclair-Boonton's)
+		if (!p || p.mi > 15) break;
+		const end = byId[p.segs[0]], at = rest.findIndex((r) => r.has(end.a) || r.has(end.b));
+
+		for (const s of p.segs) { segs.add(s); reached.add(byId[s].a); reached.add(byId[s].b); }
+
+		for (const s of rest.splice(at, 1)[0]) reached.add(s);
+	}
+
+	const out = { segs: [...segs], sts: [...new Set([...segs].flatMap((s) => [byId[s].a, byId[s].b]))] };
+	routes.set(id, out);
+
+	return out;
+}
+
+const lineGraphs = new Map<string, Map<string, Edge[]>>();
+
+/** A regional line's route as a ride graph. */
+function lineGraph(id: string) {
+	let g = lineGraphs.get(id);
+
+	if (g) return g;
+	lineGraphs.set(id, (g = new Map()));
+	const byId = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
+
+	for (const seg of lineRoute(id).segs) {
+		const sg = byId[seg];
+
+		for (const [u, v] of [[sg.a, sg.b], [sg.b, sg.a]]) {
+			const es = g.get(u) ?? [];
+			es.push({ to: v, seg, mi: sg.mi });
+			g.set(u, es);
+		}
+	}
+
+	return g;
 }

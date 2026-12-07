@@ -55,6 +55,23 @@ import SiteHeader from '../components/SiteHeader.astro';
 				</div>
 
 				<aside class="sm-side">
+					<!-- a highlighted line's route strip, in place of the lists below -->
+					<div id="sm-line" class="sm-line" hidden>
+						<button id="sm-line-back" class="sm-line-back" type="button">&larr; All lines</button>
+						<div class="sm-line-head">
+							<div id="sm-line-badge"></div>
+							<div>
+								<div id="sm-line-name" class="sm-line-name"></div>
+								<div id="sm-line-sub" class="sm-line-sub"></div>
+							</div>
+						</div>
+						<div class="sm-line-ridden">
+							<svg id="sm-line-ring" class="sm-line-ring" viewBox="0 0 44 44" aria-hidden="true"></svg>
+							<div id="sm-line-mi" class="sm-line-mi"></div>
+						</div>
+						<div id="sm-line-strip" class="sm-strip"></div>
+					</div>
+					<div id="sm-main" class="sm-main">
 					<div>
 						<div class="sm-title">Subway log</div>
 						<div id="sm-tot-st" class="sm-tot-st">Loading network…</div>
@@ -83,8 +100,10 @@ import SiteHeader from '../components/SiteHeader.astro';
 						Every service is its own line. The A, C and E each run their own track down 8 Av. You can
 						log them independently. Click the station you got on at, then the one you got off at, and
 						pick the line you rode: every stretch between them is marked ridden. Click a single
-						stretch of line to mark just that. Export to back up.
+						stretch of line to mark just that. Click a line above to see its whole route on the map.
+						Export to back up.
 					</p>
+					</div>
 				</aside>
 			</div>
 		</section>
@@ -277,7 +296,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				pointer-events: none;
 			}
 			.sm-side {
-				width: 306px;
+				width: 380px;
 				flex: none;
 				background: #20100f;
 				border-left: 1px solid #4a2529;
@@ -286,6 +305,136 @@ import SiteHeader from '../components/SiteHeader.astro';
 				display: flex;
 				flex-direction: column;
 				gap: 18px;
+			}
+			.sm-main,
+			.sm-line {
+				display: flex;
+				flex-direction: column;
+				gap: 18px;
+			}
+			.sm-main[hidden],
+			.sm-line[hidden] {
+				display: none;
+			}
+			.sm-line {
+				gap: 12px;
+			}
+			.sm-line-back {
+				align-self: flex-start;
+				border: 1px solid #4a2529;
+				border-radius: 8px;
+				background: none;
+				color: #ddc9b4;
+				font: 600 12px Archivo, Arial, sans-serif;
+				padding: 6px 10px;
+				cursor: pointer;
+			}
+			.sm-line-back:hover {
+				border-color: #d9b45a;
+			}
+			.sm-line-head {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.sm-line-head .sm-bullet {
+				width: 40px;
+				height: 40px;
+				font-size: 20px;
+			}
+			.sm-line-head .sm-bullet.pill {
+				width: auto;
+				height: 28px;
+				font-size: 13px;
+				padding: 0 9px;
+				border-radius: 14px;
+			}
+			.sm-line-name {
+				font-family: var(--font-newsreader);
+				font-size: 24px;
+				font-weight: 500;
+				color: #f4e8d1;
+				line-height: 1.1;
+			}
+			.sm-line-sub {
+				margin-top: 3px;
+				font-size: 12px;
+				color: #a2857a;
+			}
+			.sm-line-ridden {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.sm-line-ring {
+				width: 44px;
+				height: 44px;
+				flex: none;
+			}
+			.sm-line-mi {
+				font-size: 13px;
+				color: #ddc9b4;
+			}
+			/* the route strip: a gutter of track and station rings, a name per row */
+			.sm-strip {
+				position: relative;
+			}
+			.sm-strip svg {
+				position: absolute;
+				left: 0;
+				top: 0;
+				pointer-events: none;
+			}
+			.sm-strip-row {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				width: 100%;
+				height: 26px;
+				border: none;
+				background: none;
+				text-align: left;
+				color: #ddc9b4;
+				font: 500 13px Archivo, Arial, sans-serif;
+				cursor: pointer;
+				white-space: nowrap;
+				overflow: hidden;
+			}
+			.sm-strip-row.picked {
+				color: #f4e8d1;
+				background: #3a1d1f;
+			}
+			.sm-strip-row:hover {
+				color: #f4e8d1;
+				background: #2a1517;
+			}
+			.sm-strip-row .sm-bullet {
+				width: 15px;
+				height: 15px;
+				font-size: 8px;
+				flex: none;
+			}
+			.sm-strip-row .sm-bullet.pill {
+				width: auto;
+				min-width: 0;
+				height: 15px;
+				padding: 0 4px;
+				font-size: 7.5px;
+			}
+			/* out of room, the transfers give way and the name keeps its space */
+			.sm-strip-name {
+				flex: none;
+				max-width: 100%;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				margin-right: 4px;
+			}
+			.sm-strip-x {
+				display: flex;
+				gap: 6px;
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow: hidden;
 			}
 			.sm-title {
 				font-family: var(--font-newsreader);
@@ -319,11 +468,31 @@ import SiteHeader from '../components/SiteHeader.astro';
 				grid-template-columns: repeat(2, 1fr);
 				gap: 12px 16px;
 			}
+			/* a sidebar row is a button: it picks its line out on the map */
+			.sm-row,
+			.sm-rr-row {
+				border: 1px solid transparent;
+				border-radius: 8px;
+				background: none;
+				margin: -4px;
+				padding: 3px;
+				text-align: left;
+				cursor: pointer;
+			}
 			.sm-row {
 				display: grid;
 				grid-template-columns: 26px 1fr;
 				align-items: center;
 				gap: 9px;
+			}
+			.sm-row:hover,
+			.sm-rr-row:hover {
+				background: #2a1517;
+			}
+			.sm-row[aria-pressed='true'],
+			.sm-rr-row[aria-pressed='true'] {
+				border-color: #d9b45a;
+				background: #3a1d1f;
 			}
 			.sm-bullet {
 				width: 26px;
@@ -387,6 +556,25 @@ import SiteHeader from '../components/SiteHeader.astro';
 			.sm-rr-rows {
 				display: grid;
 				gap: 10px;
+			}
+			/* a regional line's bullet: its code on the railroad's color, like a subway bullet */
+			.sm-bullet.pill {
+				width: auto;
+				min-width: 26px;
+				height: 20px;
+				padding: 0 6px;
+				border-radius: 10px;
+				font-size: 10px;
+				letter-spacing: 0.2px;
+			}
+			.sm-rr-lines {
+				display: grid;
+				grid-template-columns: repeat(2, 1fr);
+				gap: 10px 16px;
+				margin: 2px 0 8px;
+			}
+			.sm-rr-lines .sm-row {
+				grid-template-columns: auto 1fr;
 			}
 			.sm-rr-row {
 				display: grid;
@@ -459,7 +647,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { BULLETS } from '../scripts/subway-bullets.js';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
-			import { ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
+			import { lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
+			import { routeStrip, stripPaths, type StripEdge } from '../scripts/subway-route-strip';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -500,12 +689,26 @@ import SiteHeader from '../components/SiteHeader.astro';
 				return b;
 			}
 
+			// A regional line's bullet: its short code (PW, HAR, NEC) in its color, the
+			// way the subway's lines are told apart; the full name on hover.
+			const rrCode = (id: string) => id.replace(/^(P|FY|SIF)-/, '');
+
+			function makePill(id: string) {
+				const ln = rrLine[id], b = makeBullet(rrCode(id), ln.color);
+				b.classList.add('pill');
+				b.title = ln.railroad + ' ' + ln.name;
+
+				return b;
+			}
+
 			// ---- hover tooltip: the line's bullet beside the cursor ----
 			const tipEl = document.getElementById('sm-tip')!;
 
-			function showTip(sg: SubwaySegment, e: { clientX: number; clientY: number }) {
+			// a trunk's services share one line: every one under the cursor shows its bullet
+			function showTip(sg: SubwaySegment, all: string[], e: { clientX: number; clientY: number }) {
+				const svcs = [...new Set(all.map((id) => segById[id].svc))].sort((x, y) => SERVICES.findIndex((v) => v.svc === x) - SERVICES.findIndex((v) => v.svc === y));
 				const text = stById[sg.a].name + ' ↔ ' + stById[sg.b].name + (marks.seg[sg.id] ? ' · ridden' : '');
-				placeTip([makeBullet(sg.svc, sg.color), text], e);
+				placeTip([...svcs.map((v) => makeBullet(v, segById[all.find((id) => segById[id].svc === v)!].color)), text], e);
 			}
 
 			// a station shows the bullet of every line that stops there
@@ -513,6 +716,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			function showStTip(s: SubwayStation, e: { clientX: number; clientY: number }) {
 				const b = BULLETS[s.id];
+
 				const kids = s.svcs.flatMap((v) => {
 					const one = makeBullet(v, svcColor[v]);
 
@@ -541,22 +745,45 @@ import SiteHeader from '../components/SiteHeader.astro';
 				return Object.assign(document.createElement('span'), { className: 'sm-chip', style: 'background:' + color });
 			}
 
+			// A railroad drawn in one color draws a stretch its lines share once
+			// (generate-regional-rail.mjs): the LIRR's branches between Penn Station and
+			// Jamaica are one line. Each line keeps its own segment there, so the
+			// stretch is all of them: ridden if any is, named for all, clicked as one.
+			const trunkKey = (sg: (typeof RR_SEGS)[number]) => [rrLine[sg.l].railroad, rrLine[sg.l].color, sg.a, sg.b].join('|');
+
+			const trunks = new Map<string, string[]>();
+
+			for (const sg of RR_SEGS) trunks.set(trunkKey(sg), [...(trunks.get(trunkKey(sg)) ?? []), sg.id]);
+
+			const trunkOf = (id: string) => trunks.get(trunkKey(rrSeg[id]))!;
+
+			const trunkRidden = (id: string) => trunkOf(id).some((m) => marks.seg[m]);
+
+			// which lines run over a stretch or call at a station: every line whose
+			// route (lineRoute: its own segments, holes filled) has it
+			const lineIds = RR_LINES.map((l) => l.id);
+
+			const routeOf = Object.fromEntries(lineIds.map((l) => [l, { segs: new Set(lineRoute(l).segs), sts: new Set(lineRoute(l).sts) }]));
+
+			const linesOver = (id: string) => lineIds.filter((l) => trunkOf(id).some((m) => routeOf[l].segs.has(m)));
+
 			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
-				const sg = rrSeg[id], ln = rrLine[sg.l];
-				placeTip([chip(ln.color), (ln.name === ln.railroad ? ln.name : ln.railroad + ' ' + ln.name) + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (marks.seg[id] ? ' · ridden' : '')], e);
+				const sg = rrSeg[id];
+				placeTip([...linesOver(id).map(makePill), rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (trunkRidden(id) ? ' · ridden' : '')], e);
 			}
 
 			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
-				const colors = [...new Set(RR_SEGS.filter((sg) => sg.a === id || sg.b === id).map((sg) => rrLine[sg.l].color))];
-				placeTip([...colors.map(chip), rrSt[id].name + (marks.st[id] ? ' · visited' : '')], e);
+				placeTip([...lineIds.filter((l) => routeOf[l].sts.has(id)).map(makePill), rrSt[id].name + (marks.st[id] ? ' · visited' : '')], e);
 			}
 
 			function placeTip(kids: (Node | string)[], e: { clientX: number; clientY: number }) {
 				tipEl.replaceChildren(...kids);
 				const r = tipEl.parentElement!.getBoundingClientRect();
-				tipEl.style.left = e.clientX - r.left + 14 + 'px';
-				tipEl.style.top = e.clientY - r.top + 14 + 'px';
 				tipEl.hidden = false;
+				// a long one (Jamaica's eleven branches) goes left of the cursor rather than off the map
+				const x = e.clientX - r.left + 14, w = tipEl.offsetWidth;
+				tipEl.style.left = (x + w > r.width - 8 ? Math.max(8, x - 28 - w) : x) + 'px';
+				tipEl.style.top = e.clientY - r.top + 14 + 'px';
 			}
 
 			function hideTip() { tipEl.hidden = true; }
@@ -566,8 +793,174 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const rowsWrap = document.getElementById('sm-rows')!;
 
+			// Clicking a row picks its line out on the map, whole route at once; again,
+			// or Esc, puts the map back.
+			let lit: string | null = null;
+
+			const rowButtons: Record<string, HTMLElement> = {};
+
+			function rowButton(key: string, title: string) {
+				const b = Object.assign(document.createElement('button'), { type: 'button', title });
+				b.setAttribute('aria-pressed', 'false');
+				b.addEventListener('click', () => lightLine(lit === key ? null : key));
+				rowButtons[key] = b;
+
+				return b;
+			}
+
+			function lightLine(key: string | null) {
+				if (lit) rowButtons[lit].setAttribute('aria-pressed', 'false');
+				lit = key;
+
+				if (key) rowButtons[key].setAttribute('aria-pressed', 'true');
+				paintLit();
+				renderLine();
+				document.querySelector('.sm-side')!.scrollTop = 0;
+			}
+
+			// ---- the lit line's route strip, in place of the sidebar's lists ----
+			const lineEl = document.getElementById('sm-line')!, mainEl = document.getElementById('sm-main')!;
+
+			document.getElementById('sm-line-back')!.addEventListener('click', () => lightLine(null));
+
+			const SVG = 'http://www.w3.org/2000/svg';
+
+			function svgEl(tag: string, attrs: Record<string, string | number>) {
+				const el = document.createElementNS(SVG, tag);
+
+				for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+
+				return el;
+			}
+
+			const ROW = 26, COL = 14;
+
+			// commuter rail diagrams hang from their Manhattan and Hoboken terminals as a
+			// tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
+			const TERMINALS = ['li:237', 'mn:1', 'nj:63'];
+
+			// the lit line as strip edges, each with its miles and whether it is ridden
+			/** The lit line's track for its strip: each stretch with its miles and whether it is ridden. */
+			type LitTrack = { edges: (StripEdge & { mi: number; on: boolean })[]; color: string };
+
+			function litEdges(): LitTrack {
+				const key = lit!;
+
+				if (!key.startsWith('rl:') && !key.startsWith('rr:')) {
+					const sv = SERVICES.find((v) => v.svc === key)!;
+
+					return { color: sv.color, edges: SEGMENTS.filter((sg) => sg.svc === key).map((sg) => ({ a: String(sg.a), b: String(sg.b), seg: sg.id, mi: MILES[sg.id] ?? 0, on: !!marks.seg[sg.id] })) };
+				}
+
+				// a railroad's shared stretch once, at its first line's segment, weighed by
+				// how many lines share it
+				const ids = key.startsWith('rl:') ? lineRoute(key.slice(3)).segs : [...new Set(RR_SEGS.filter((sg) => rrLine[sg.l].railroad === key.slice(3)).map((sg) => trunkOf(sg.id)[0]))];
+				const color = key.startsWith('rl:') ? rrLine[key.slice(3)].color : RR_LINES.find((l) => l.railroad === key.slice(3))!.color;
+
+				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, w: trunkOf(id).length, mi: rrSeg[id].mi, on: trunkRidden(id) })) };
+			}
+
+			// the other lines at a station, as bullets: a subway complex's services, or a
+			// regional station's lines
+			function transfers(id: string) {
+				if (stById[Number(id)]) return stById[Number(id)].svcs.filter((v) => v !== lit).map((v) => makeBullet(v, svcColor[v]));
+
+				return lineIds.filter((l) => 'rl:' + l !== lit && routeOf[l].sts.has(id)).map(makePill);
+			}
+
+			function renderLine() {
+				lineEl.hidden = !lit;
+				mainEl.hidden = !!lit;
+
+				if (!lit) return;
+				const key = lit, { edges, color } = litEdges();
+
+				// header: the line's badge, name, system and length, and a ring of % ridden
+				const badge = document.getElementById('sm-line-badge')!;
+				let name: string, sub: string;
+
+				if (key.startsWith('rl:')) {
+					const ln = rrLine[key.slice(3)];
+					badge.replaceChildren(makePill(ln.id));
+					name = ln.name;
+					sub = ln.railroad;
+				} else if (key.startsWith('rr:')) {
+					badge.replaceChildren();
+					name = key.slice(3);
+					sub = RR_LINES.filter((l) => l.railroad === name).length + ' lines';
+				} else {
+					badge.replaceChildren(makeBullet(key, color));
+					name = key + ' train';
+					sub = 'NYC Subway';
+				}
+
+				const total = edges.reduce((t, e) => t + e.mi, 0), ridden = edges.reduce((t, e) => t + (e.on ? e.mi : 0), 0), pct = total ? Math.round((100 * ridden) / total) : 0;
+				document.getElementById('sm-line-name')!.textContent = name;
+				document.getElementById('sm-line-sub')!.textContent = sub + ' · ' + total.toFixed(1) + ' mi';
+				document.getElementById('sm-line-mi')!.textContent = ridden.toFixed(1) + ' of ' + total.toFixed(1) + ' mi ridden';
+				const ring = document.getElementById('sm-line-ring')!, C = 2 * Math.PI * 18;
+				ring.replaceChildren(
+					svgEl('circle', { cx: 22, cy: 22, r: 18, fill: 'none', stroke: '#3a1d1f', 'stroke-width': 4 }),
+					svgEl('circle', { cx: 22, cy: 22, r: 18, fill: 'none', stroke: color, 'stroke-width': 4, 'stroke-dasharray': (C * pct) / 100 + ' ' + C, transform: 'rotate(-90 22 22)' }),
+					Object.assign(svgEl('text', { x: 22, y: 26, 'text-anchor': 'middle', fill: '#f4e8d1', 'font-size': 11, 'font-weight': 600 }), { textContent: pct + '%' }),
+				);
+
+				// the strip: track first (unridden faded, ridden over it), then the rings
+				const strip = routeStrip(edges, key.startsWith('rr:') || key.startsWith('rl:') ? TERMINALS : []), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
+				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
+				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
+				const on = new Map(edges.map((e) => [e.seg, e.on]));
+
+				// the ride being picked, as on the map: its stretch under a gold casing, its ends ringed gold
+				const picked = new Set(pickSegs.flatMap((id) => (rrSeg[id] ? trunkOf(id) : [id]))), ends = new Set(pickSts.map(String));
+
+				strip.edges.forEach((e, i) => {
+					if (picked.has(e.seg)) svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: '#d9b45a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+				});
+
+				for (const ridden of [false, true]) {
+					strip.edges.forEach((e, i) => {
+						if (!!on.get(e.seg) !== ridden) return;
+						svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: color, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': 4, 'stroke-linecap': 'round' }));
+					});
+				}
+
+				strip.rows.forEach((r, i) => svg.append(svgEl('circle', { cx: x(i), cy: y(i), r: ends.has(r.id) ? 6 : 5, fill: marks.st[r.id] ? '#ecebe6' : '#20100f', stroke: ends.has(r.id) ? '#d9b45a' : marks.st[r.id] ? '#ecebe6' : color, 'stroke-width': ends.has(r.id) ? 3 : 2 })));
+
+				// a row per station: its name and transfers; a click starts a ride there
+				const rows = strip.rows.map((r) => {
+					const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sm-strip-row', title: 'Start a ride at ' + stationName[r.id] });
+					b.style.paddingLeft = w + 'px';
+
+					if (ends.has(r.id)) b.classList.add('picked');
+					b.append(Object.assign(document.createElement('span'), { className: 'sm-strip-name', textContent: stationName[r.id] }));
+					const tx = Object.assign(document.createElement('span'), { className: 'sm-strip-x' });
+					tx.append(...transfers(r.id));
+					b.append(tx);
+					b.addEventListener('click', () => pickStation(r.id));
+
+					return b;
+				});
+
+				document.getElementById('sm-line-strip')!.replaceChildren(svg, ...rows);
+			}
+
+			// the lit line's segments and stations: a subway service's, or a whole railroad's
+			function paintLit() {
+				if (!lit) return geo?.highlight(null);
+
+				if (lit.startsWith('rl:')) {
+					const r = lineRoute(lit.slice(3));
+
+					return geo?.highlight(r.segs, r.sts);
+				}
+
+				const segs: { id: string; a: number | string; b: number | string }[] = lit.startsWith('rr:') ? RR_SEGS.filter((sg) => rrLine[sg.l].railroad === lit!.slice(3)) : SEGMENTS.filter((sg) => sg.svc === lit);
+				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))], lit.startsWith('rr:') ? undefined : lit);
+			}
+
 			SERVICES.forEach((sv) => {
-				const row = document.createElement('div');
+				const row = rowButton(sv.svc, 'Show the ' + sv.svc + ' on the map');
 				row.className = 'sm-row';
 				const bullet = makeBullet(sv.svc, sv.color);
 				const info = document.createElement('div');
@@ -595,7 +988,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 			const rrWrap = document.getElementById('sm-rr-rows')!;
 
 			RAILROADS.forEach((rr) => {
-				const row = Object.assign(document.createElement('div'), { className: 'sm-rr-row' });
+				const row = rowButton('rr:' + rr, 'Show ' + rr + ' on the map');
+				row.className = 'sm-rr-row';
 				const pct = document.createElement('b');
 				const bar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
 				const barIn = document.createElement('div');
@@ -604,22 +998,59 @@ import SiteHeader from '../components/SiteHeader.astro';
 				row.append(rr, pct, bar);
 				rrWrap.appendChild(row);
 				rrRowEls[rr] = { pct, bar: barIn };
+
+				// its lines, one row each, as the subway's services are
+				const lines = Object.assign(document.createElement('div'), { className: 'sm-rr-lines' });
+
+				for (const ln of RR_LINES.filter((l) => l.railroad === rr)) {
+					const lr = rowButton('rl:' + ln.id, 'Show ' + ln.railroad + ' ' + ln.name + ' on the map');
+					lr.className = 'sm-row';
+					const info = Object.assign(document.createElement('div'), { className: 'sm-rowinfo' });
+					const lpct = Object.assign(document.createElement('div'), { className: 'sm-rowpct' });
+					const lbar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
+					const lbarIn = document.createElement('div');
+					lbarIn.style.background = ln.color;
+					lbar.appendChild(lbarIn);
+					info.append(lpct, lbar);
+					lr.append(makePill(ln.id), info);
+					lines.appendChild(lr);
+					rrRowEls['rl:' + ln.id] = { pct: lpct, bar: lbarIn };
+				}
+
+				rrWrap.appendChild(lines);
 			});
 
 			function renderRegional() {
 				const per: Record<string, { t: number; r: number }> = Object.fromEntries(RAILROADS.map((rr) => [rr, { t: 0, r: 0 }]));
 				let total = 0, ridden = 0;
-				RR_SEGS.forEach((sg) => {
-					const p = per[rrLine[sg.l].railroad];
+				// a shared stretch counts once, at its first line's length
+				trunks.forEach(([id]) => {
+					const sg = rrSeg[id], p = per[rrLine[sg.l].railroad];
 					p.t += sg.mi; total += sg.mi;
 
-					if (marks.seg[sg.id]) { p.r += sg.mi; ridden += sg.mi; }
+					if (trunkRidden(id)) { p.r += sg.mi; ridden += sg.mi; }
 				});
 				RAILROADS.forEach((rr) => {
 					const p = per[rr], pct = p.t ? Math.round((100 * p.r) / p.t) : 0;
 					rrRowEls[rr].pct.textContent = pct + '%';
 					rrRowEls[rr].bar.style.width = pct + '%';
 				});
+
+				// a line's share of its own route, shared stretches ridden on any line included
+				for (const id of lineIds) {
+					let t = 0, r = 0;
+
+					for (const sg of routeOf[id].segs) {
+						t += rrSeg[sg].mi;
+
+						if (trunkRidden(sg)) r += rrSeg[sg].mi;
+					}
+
+					const pct = t ? Math.round((100 * r) / t) : 0;
+					rrRowEls['rl:' + id].pct.textContent = pct + '%';
+					rrRowEls['rl:' + id].bar.style.width = pct + '%';
+				}
+
 				const visited = RR_STATIONS.filter((st) => marks.st[st.id]).length;
 				document.getElementById('sm-rr-st')!.textContent = visited + ' / ' + RR_STATIONS.length + ' stations visited';
 				document.getElementById('sm-rr-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
@@ -646,14 +1077,25 @@ import SiteHeader from '../components/SiteHeader.astro';
 				document.getElementById('sm-tot-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
 				document.getElementById('sm-tot-pct')!.textContent = Math.round((100 * ridden) / total) + '% of the system ridden';
 				renderRegional();
+
+				if (lit) renderLine();
 				geo?.show(marks);
 				renderPick();
 			}
 
 			// ---- marking ----
 			function markSeg(id: string) {
-				if (marks.seg[id]) delete marks.seg[id]; else marks.seg[id] = 1;
-				saved(saveMark('segment', id, !!marks.seg[id]));
+				// a shared regional stretch: unmark every line's segment on it, or mark the one clicked
+				const ridden = rrSeg[id] ? trunkOf(id).filter((m) => marks.seg[m]) : marks.seg[id] ? [id] : [];
+
+				if (ridden.length) {
+					for (const m of ridden) delete marks.seg[m];
+					saved(saveMarks('segment', ridden, false));
+				} else {
+					marks.seg[id] = 1;
+					saved(saveMark('segment', id, true));
+				}
+
 				renderSidebar();
 			}
 
@@ -682,26 +1124,34 @@ import SiteHeader from '../components/SiteHeader.astro';
 				// a third click starts a new ride there; the start again drops it
 				if (!pick || pick.to) pick = { from: s, to: null, rides: [], i: 0 };
 				else if (s === pick.from) pick = null;
-				else pick = { from: pick.from, to: s, rides: ridesBetween(pick.from, s), i: 0 };
+				else {
+					// with a line highlighted, its own ride comes picked
+					const rides = ridesBetween(pick.from, s), mine = rides.findIndex((r) => r.line.key === lit || (!!lit?.startsWith('rr:') && rrLine[r.line.rr ?? '']?.railroad === lit.slice(3)));
+
+					pick = { from: pick.from, to: s, rides, i: Math.max(0, mine) };
+				}
+
 				renderPick();
 			}
 
 			const ride = () => (pick?.to ? pick.rides[pick.i] : undefined);
 
-			const allRidden = (r: Ride) => r.segs.every((id) => marks.seg[id]);
+			const allRidden = (r: Ride) => r.segs.every((id) => (rrSeg[id] ? trunkRidden(id) : marks.seg[id]));
 
 			// light the picked ride on the map (kept here too, for a map that is still loading)
 			function setPreview(segs: string[], sts: string[]) {
 				pickSegs = segs;
 				pickSts = sts;
 				geo?.preview(segs, sts);
+
+				if (lit) renderLine();
 			}
 
 			function lineChip(r: Ride, i: number) {
 				const b = Object.assign(document.createElement('button'), { type: 'button' });
 				b.setAttribute('aria-pressed', String(i === pick!.i));
 
-				if (r.line.regional) { b.className = 'rr'; b.append(chip(r.line.color), r.line.label); } else b.append(makeBullet(r.line.label, r.line.color), r.mi.toFixed(1) + ' mi');
+				if (r.line.rr) { b.title = r.line.label; b.append(makePill(r.line.rr), r.mi.toFixed(1) + ' mi'); } else if (r.line.regional) { b.className = 'rr'; b.append(chip(r.line.color), r.line.label); } else b.append(makeBullet(r.line.label, r.line.color), r.mi.toFixed(1) + ' mi');
 				b.addEventListener('click', () => { pick!.i = i; renderPick(); });
 
 				return b;
@@ -739,22 +1189,27 @@ import SiteHeader from '../components/SiteHeader.astro';
 				setPreview(r.segs, [pick.from, pick.to]);
 			}
 
-			// Logging marks the ride's stretches ridden and its two ends visited, then
-			// starts the next ride where this one got off: a change of trains is one more click.
+			// Logging marks the ride's stretches ridden and its two ends visited, and
+			// clears the pick: the next ride starts from whichever station is clicked next.
 			function logRide() {
 				const r = ride();
 
 				if (!pick?.to || !r) return;
 				const on = !allRidden(r), ends = [pick.from, pick.to].filter((id) => !marks.st[id]);
 
-				for (const id of r.segs) if (on) marks.seg[id] = 1; else delete marks.seg[id];
-				saved(saveMarks('segment', r.segs, on));
+				// unmarking takes a shared stretch off whichever of its lines it was logged on
+				const segs = on ? r.segs : r.segs.flatMap((id) => (rrSeg[id] ? trunkOf(id) : [id])).filter((id) => marks.seg[id]);
+
+				for (const id of segs) if (on) marks.seg[id] = 1; else delete marks.seg[id];
+				saved(saveMarks('segment', segs, on));
 
 				if (on) {
 					for (const id of ends) marks.st[id] = 1;
 					saved(saveMarks('station', ends, true));
-					pick = { from: pick.to, to: null, rides: [], i: 0 };
 				}
+
+				// done: nothing stays picked, so the next click starts the next ride
+				pick = null;
 
 				renderSidebar();
 			}
@@ -765,7 +1220,11 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			document.getElementById('sm-ride-x')!.addEventListener('click', () => { pick = null; renderPick(); });
 
-			document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pick) { pick = null; renderPick(); } });
+			document.addEventListener('keydown', (e) => {
+				if (e.key !== 'Escape') return;
+
+				if (pick) { pick = null; renderPick(); } else if (lit) lightLine(null);
+			});
 
 			// ---- export / import ----
 			document.getElementById('sm-export')!.addEventListener('click', () => {
@@ -799,18 +1258,19 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// MapLibre and the network's geometry load after the page, in their own chunk.
 			const geoEl = document.getElementById('sm-geo')!;
 
-			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void } | null = null;
+			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[], svc?: string) => void } | null = null;
 
 			import('../scripts/subway-geo-map').then(({ mountGeoMap }) => {
 				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, pickStation, (h, e) => {
 					if (!h) hideTip();
-					else if (h.kind === 'seg') showTip(segById[h.id], e);
+					else if (h.kind === 'seg') showTip(segById[h.id], h.all, e);
 					else if (h.kind === 'st') showStTip(stById[h.id], e);
 					else if (h.kind === 'rseg') showRrTip(h.id, e);
 					else showRrStTip(h.id, e);
 				});
 				geo.show(marks);
 				geo.preview(pickSegs, pickSts);
+				paintLit();
 			});
 
 			// ---- go ----

@@ -392,9 +392,18 @@ for (const sg of SEGMENTS) {
 // the B/D. By the global order it sat beyond the F and crossed both. The same
 // holds where the A/C/E join the bundle at W 4 St, or the M crosses the F on
 // the curve onto Houston St.
+//
+// Services of one color (the A/C/E, the B/D/F/M, the 1/2/3) are drawn as one
+// line where they share track, the way the map shows a trunk line: one slot
+// per color in a bundle, so the Brighton line is an orange and a yellow line
+// side by side, not B and Q apart. The page's sidebar highlight still shows a
+// single service's own route.
+const colorOf = Object.fromEntries(SERVICES.map((s) => [s.svc, s.color]));
+
 const sections = sectionLines(lines, SERVICES.map((s) => s.svc), {
   orders: { "B,D,F,M": ["B", "D", "M", "F"], "A,B,C,D,E,F,M": ["A", "C", "E", "B", "D", "M", "F"] },
   sameTrack: 40, merge: 45,
+  group: (svc) => colorOf[svc],
 });
 
 // ---- 6. station markers: one dot per platform used, linked within a complex ----

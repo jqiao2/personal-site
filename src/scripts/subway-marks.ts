@@ -22,6 +22,12 @@ const OLD_KEY = 'mta-subway-log-v2';
 // Atlantic Av; the A's 104 St -> Aqueduct Racetrack is Rockaway Blvd -> 104 St.
 const RETIRED = { 'M|92633|93927': 'M|92633|92642', 'R|91885|92660': 'R|91876|91885', 'B|91885|92036': 'B|91894|92036', 'R|91885|91901': 'R|91885|91894', 'A|93552|93589': 'A|93543|93552' } satisfies Record<string, string>;
 
+// Station ids the data folded into another: the same station in two railroads'
+// feeds (generate-regional-rail.mjs, SAME_STATION). NJ Transit's New York Penn
+// Station is the LIRR's Penn Station; the LIRR's Grand Central (Madison) is
+// Metro-North's Grand Central.
+const RETIRED_ST = { 'nj:105': 'li:237', 'li:349': 'mn:1' } satisfies Record<string, string>;
+
 export const isOwner = () => document.cookie.split('; ').includes('owner=1');
 
 const toSets = (st: string[], seg: string[]): Marks => ({
@@ -69,6 +75,14 @@ export async function loadMarks(): Promise<Marks> {
 		await send('POST', { kind: 'segment', ref: now, on: true });
 		await send('POST', { kind: 'segment', ref: old, on: false });
 		saved.seg = [...saved.seg.filter((id) => id !== old && id !== now), now];
+	}
+
+	// a visit to a folded station is a visit to the one it went into
+	for (const [old, now] of Object.entries(RETIRED_ST)) {
+		if (!saved.st.includes(old)) continue;
+		await send('POST', { kind: 'station', ref: now, on: true });
+		await send('POST', { kind: 'station', ref: old, on: false });
+		saved.st = [...saved.st.filter((id) => id !== old && id !== now), now];
 	}
 
 	return toSets(saved.st, saved.seg);
