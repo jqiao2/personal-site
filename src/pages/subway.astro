@@ -861,7 +861,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				const b = Object.assign(document.createElement('button'), { type: 'button' });
 				b.setAttribute('aria-pressed', String(i === pick!.i));
 
-				if (r.line.regional) { b.className = 'rr'; b.append(chip(r.line.color), r.line.label); } else b.append(makeBullet(r.line.label, r.line.color), r.mi.toFixed(1) + ' mi');
+				if (r.line.rr) { b.title = r.line.label; b.append(makePill(r.line.rr), r.mi.toFixed(1) + ' mi'); } else if (r.line.regional) { b.className = 'rr'; b.append(chip(r.line.color), r.line.label); } else b.append(makeBullet(r.line.label, r.line.color), r.mi.toFixed(1) + ' mi');
 				b.addEventListener('click', () => { pick!.i = i; renderPick(); });
 
 				return b;
