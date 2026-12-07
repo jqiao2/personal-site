@@ -638,7 +638,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
 			import { lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
-			import { routeStrip, type StripEdge } from '../scripts/subway-route-strip';
+			import { routeStrip, stripPaths, type StripEdge } from '../scripts/subway-route-strip';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -891,23 +891,23 @@ import SiteHeader from '../components/SiteHeader.astro';
 				);
 
 				// the strip: track first (unridden faded, ridden over it), then the rings
-				const strip = routeStrip(edges), cols = Math.max(0, ...strip.rows.map((r) => r.col)) + 1, w = cols * COL + 10;
+				const strip = routeStrip(edges), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
 				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
-				const svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
+				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
 				const on = new Map(edges.map((e) => [e.seg, e.on]));
 
 				// the ride being picked, as on the map: its stretch under a gold casing, its ends ringed gold
 				const picked = new Set(pickSegs.flatMap((id) => (rrSeg[id] ? trunkOf(id) : [id]))), ends = new Set(pickSts.map(String));
 
-				for (const e of strip.edges) {
-					if (picked.has(e.seg)) svg.append(svgEl('line', { x1: x(e.from), y1: y(e.from), x2: x(e.to), y2: y(e.to), stroke: '#d9b45a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
-				}
+				strip.edges.forEach((e, i) => {
+					if (picked.has(e.seg)) svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: '#d9b45a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+				});
 
 				for (const ridden of [false, true]) {
-					for (const e of strip.edges) {
-						if (!!on.get(e.seg) !== ridden) continue;
-						svg.append(svgEl('line', { x1: x(e.from), y1: y(e.from), x2: x(e.to), y2: y(e.to), stroke: color, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': 4, 'stroke-linecap': 'round' }));
-					}
+					strip.edges.forEach((e, i) => {
+						if (!!on.get(e.seg) !== ridden) return;
+						svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: color, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': 4, 'stroke-linecap': 'round' }));
+					});
 				}
 
 				strip.rows.forEach((r, i) => svg.append(svgEl('circle', { cx: x(i), cy: y(i), r: ends.has(r.id) ? 6 : 5, fill: marks.st[r.id] ? '#ecebe6' : '#20100f', stroke: ends.has(r.id) ? '#d9b45a' : marks.st[r.id] ? '#ecebe6' : color, 'stroke-width': ends.has(r.id) ? 3 : 2 })));

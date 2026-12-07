@@ -88,3 +88,75 @@ export function routeStrip(edges: StripEdge[]): Strip {
 
 	return { rows, edges: edges.flatMap((e) => (at.has(e.a) && at.has(e.b) ? [{ from: at.get(e.a)!, to: at.get(e.b)!, seg: e.seg }] : [])) };
 }
+
+// Each edge of a strip as an SVG path. An edge within one column is a straight
+// drop; one between columns is an elbow: it runs down a column and turns into
+// the other on a rounded corner, never a diagonal. The run goes down the
+// branch's own column when that is clear, else down the other end's, else down
+// a spare column beside the strip, so it never passes through a station or
+// along another run it does not share a station with.
+export type StripPaths = { d: string[]; cols: number };
+
+export function stripPaths(strip: Strip, dim: { row: number; col: number; left: number }): StripPaths {
+	const { rows, edges } = strip, R = Math.min(dim.col, dim.row / 2);
+	const x = (col: number) => dim.left + col * dim.col, y = (i: number) => i * dim.row + dim.row / 2;
+	const runs: { col: number; lo: number; hi: number; from: number; to: number; straight: boolean }[] = [];
+
+	const clear = (col: number, from: number, to: number) => {
+		const lo = Math.min(from, to), hi = Math.max(from, to);
+
+		for (let i = lo + 1; i < hi; i++) if (rows[i].col === col) return false;
+
+		// two elbows out of one station may share a column for a stretch (a fork); an
+		// elbow never runs along a straight run, which would hide where it joins
+		return !runs.some((r) => r.col === col && r.lo < hi && lo < r.hi && (r.straight || ![r.from, r.to].some((n) => (n === from || n === to) && rows[n].col === col)));
+	};
+
+	let cols = Math.max(0, ...rows.map((r) => r.col)) + 1;
+	const d: string[] = Array.from({ length: edges.length });
+
+	// straight runs first, so elbows route around them; short elbows before long
+	const order = edges.map((_, i) => i).sort((p, q) => {
+		const span = (i: number) => (rows[edges[i].from].col === rows[edges[i].to].col ? 0 : 1) * 1e6 + Math.abs(edges[i].from - edges[i].to);
+
+		return span(p) - span(q);
+	});
+
+	const done = new Map<string, string>();
+
+	for (const i of order) {
+		let { from, to } = edges[i];
+
+		if (from > to) [from, to] = [to, from];
+
+		// parallel lines between the same two stations draw as one
+		if (done.has(`${from}-${to}`)) {
+			d[i] = done.get(`${from}-${to}`)!;
+			continue;
+		}
+
+		const a = rows[from].col, b = rows[to].col;
+		const lanes = a === b ? [a] : [Math.max(a, b), Math.min(a, b)];
+		let lane = lanes.find((c) => clear(c, from, to));
+
+		if (lane === undefined) {
+			lane = cols;
+
+			while (!clear(lane, from, to)) lane++;
+			cols = Math.max(cols, lane + 1);
+		}
+
+		runs.push({ col: lane, lo: from, hi: to, from, to, straight: a === b && lane === a });
+		const ya = y(from), yb = y(to), r = Math.min(R, (yb - ya) / 2);
+		let path = `M${x(a)} ${ya}`;
+
+		if (lane !== a) path += ` Q${x(lane)} ${ya} ${x(lane)} ${ya + r}`;
+		path += ` L${x(lane)} ${lane === b ? yb : yb - r}`;
+
+		if (lane !== b) path += ` Q${x(lane)} ${yb} ${x(b)} ${yb}`;
+		d[i] = path;
+		done.set(`${from}-${to}`, path);
+	}
+
+	return { d, cols };
+}
