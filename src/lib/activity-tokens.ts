@@ -86,6 +86,18 @@ export function exertionLabel(score: number | null | undefined): 'easy' | 'stead
 	return bucket.label;
 }
 
+/** How an exertion score was computed, in words, keyed by the stored
+ *  `exertion_method`. Shared by the detail page and the list's badge tooltip
+ *  so neither shows the raw key. */
+export const EXERTION_METHOD_LABEL: Record<string, string> = {
+	tss: 'power-based TSS',
+	hrtss: 'HR-based TSS (Banister TRIMP)',
+	avghr: 'flat average-HR TRIMP',
+	ptss: 'pace-based TSS',
+	met: 'MET-minutes',
+	ski: 'active-descent MET',
+};
+
 // ---------------------------------------------------------------------------
 // What a card says under its face
 // ---------------------------------------------------------------------------

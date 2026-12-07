@@ -19,7 +19,7 @@ import ActivityCard, { type ActivityRow as ActivityCardRow } from '../../compone
 import { requireOwner } from '../../lib/auth';
 import SiteHeader from '../../components/SiteHeader.astro';
 import { SPORTS, sportMeta, FAMILY_LABEL, FAMILY_ORDER } from '../../lib/sports';
-import { exertionLabel } from '../../lib/activity-tokens';
+import { exertionLabel, EXERTION_METHOD_LABEL } from '../../lib/activity-tokens';
 import {
 	activityQueryFromParams,
 	activityFilterCount,
@@ -455,7 +455,7 @@ const scopeDummy: ActivityCardRow = {
 						{row.exertion != null && row.exertion_confidence && row.exertion_confidence !== 'measured' && (
 							<span
 								class="conf-badge"
-								title={`Exertion ${row.exertion_confidence}. Via ${row.exertion_method ?? 'an unrecorded method'}. Not measured from a power or heart-rate stream. Treat it as a rough read rather than a precise one.`}
+								title={`Exertion ${row.exertion_confidence}, via ${(row.exertion_method && EXERTION_METHOD_LABEL[row.exertion_method]) || 'an unrecorded method'}. Not measured from a power or heart-rate stream. Treat it as a rough read rather than a precise one.`}
 							>
 								{row.exertion_confidence === 'estimated' ? 'Est.' : 'Assumed'}
 							</span>
@@ -956,7 +956,7 @@ const scopeDummy: ActivityCardRow = {
 		// than an import of it; sports.ts and activity-tokens.ts have no such
 		// server dependency and are imported directly.
 		import { LOCK_ICON, sportMeta, sportIcon } from '../../lib/sports';
-		import { ALPINE, activityDate, cardStats, exertionLabel, noGpsStats } from '../../lib/activity-tokens';
+		import { ALPINE, activityDate, cardStats, exertionLabel, noGpsStats, EXERTION_METHOD_LABEL } from '../../lib/activity-tokens';
 		// Type-only — erased at build, so this brings in none of activities.ts's
 		// runtime code (and, through it, supabase.ts) the way a value import
 		// would.
@@ -1632,7 +1632,7 @@ const scopeDummy: ActivityCardRow = {
 					a.exertion_confidence === 'estimated' ? 'Est.' : 'Assumed',
 				);
 
-				badge.title = `Exertion ${a.exertion_confidence}. Via ${a.exertion_method ?? 'an unrecorded method'}. Not measured from a power or heart-rate stream. Treat it as a rough read rather than a precise one.`;
+				badge.title = `Exertion ${a.exertion_confidence}, via ${(a.exertion_method && EXERTION_METHOD_LABEL[a.exertion_method]) || 'an unrecorded method'}. Not measured from a power or heart-rate stream. Treat it as a rough read rather than a precise one.`;
 				wrap.appendChild(badge);
 			}
 

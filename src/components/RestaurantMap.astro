@@ -96,16 +96,15 @@ const hasKey = Boolean(config.key);
 		{
 			!hasKey && (
 				<p class="map__note">
-					The basemap needs <code>PUBLIC_MAPTILER_KEY</code> set. The pins are still
-					plotted. Only the streets under them are missing.
+					The street map did not load. The pins are still plotted. Only the
+					streets under them are missing.
 				</p>
 			)
 		}
 		{
 			hasKey && placed.length === 0 && (
 				<p class="map__note">
-					Nothing here has coordinates yet. A place lands on the map once its
-					location is confirmed in the composer.
+					None of these places are on the map yet.
 				</p>
 			)
 		}
@@ -119,7 +118,7 @@ const hasKey = Boolean(config.key);
 		<div class="map__caption">
 			{framedCity ?? 'Everywhere'}
 			<span class="map__off"> · {placed.length} placed</span>
-			{unplaced > 0 && <span class="map__off"> · {unplaced} without coordinates</span>}
+			{unplaced > 0 && <span class="map__off"> · {unplaced} not on the map</span>}
 			{caption && <span class="map__cap2"> · {caption}</span>}
 		</div>
 	</div>
@@ -508,10 +507,6 @@ const hasKey = Boolean(config.key);
 		background: rgba(253, 247, 232, 0.92);
 		border: 1px solid var(--rule);
 		padding: 14px 16px;
-	}
-	.map__note code {
-		font-family: var(--mono);
-		font-size: 12.5px;
 	}
 
 	.legend {

@@ -115,7 +115,7 @@ const key = import.meta.env.PUBLIC_MAPTILER_KEY ?? '';
 			{
 				!key && (
 					<p class="bo__nokey">
-						Basemap needs <code>PUBLIC_MAPTILER_KEY</code>. Routes still draw on bare ground.
+						Basemap unavailable. Routes still draw on bare ground.
 					</p>
 				)
 			}
@@ -742,8 +742,5 @@ const key = import.meta.env.PUBLIC_MAPTILER_KEY ?? '';
 		border: 1px solid var(--rule);
 		border-radius: 6px;
 		padding: 6px 10px;
-	}
-	.bo__nokey code {
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 	}
 </style>

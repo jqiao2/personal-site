@@ -67,7 +67,7 @@ import { sportMeta, sportIcon, formatStat, SPORTS, type StatKey, type StatRow } 
 import { detailRows } from '../../lib/activity-detail';
 import { computeExertion, type Thresholds, type ExertionStreams } from '../../lib/exertion';
 import { timeInZones, HR_ZONES, POWER_ZONES } from '../../lib/zones';
-import { ALPINE, exertionInk } from '../../lib/activity-tokens';
+import { ALPINE, exertionInk, EXERTION_METHOD_LABEL as METHOD_LABEL } from '../../lib/activity-tokens';
 
 export const prerender = false;
 
@@ -334,15 +334,6 @@ const EMPTY_THRESHOLDS: Thresholds = {
 	weight_kg: null,
 };
 
-const METHOD_LABEL: Record<string, string> = {
-	tss: 'power-based TSS',
-	hrtss: 'HR-based TSS (Banister TRIMP)',
-	avghr: 'flat average-HR TRIMP',
-	ptss: 'pace-based TSS',
-	met: 'MET-minutes',
-	ski: 'active-descent MET',
-};
-
 const CONFIDENCE_LABEL: Record<string, string> = {
 	measured: 'Measured',
 	estimated: 'Estimated',
@@ -560,7 +551,7 @@ const exInk = exertionInk(activity.exertion);
 						    note stays private even when the activity above is public. */}
 						<details class="edit__private" open={Boolean(activity.private_notes)}>
 							<summary class="edit__private-summary">
-								<span aria-hidden="true">🔒</span> Private note
+								Private note
 							</summary>
 							<textarea
 								class="edit__input edit__notes"
@@ -603,7 +594,7 @@ const exInk = exertionInk(activity.exertion);
 							   carry the current link, so a save preserves it — only
 							   changing the film needs the search. */
 							<div class="edit__field" id="movie-pick">
-								<span class="edit__label">🎬 Ride movie</span>
+								<span class="edit__label">Ride movie</span>
 								<input type="hidden" name="movie_tmdb_id" value={activity.movie_tmdb_id ?? ''} />
 								<input type="hidden" name="movie_title" value={activity.movie_title ?? ''} />
 								<div class="movie-chosen" hidden={!activity.movie_tmdb_id}>
@@ -627,7 +618,7 @@ const exInk = exertionInk(activity.exertion);
 							   linked. Ticked is linked; the marker tells the save handler
 							   these boxes were on the form. */
 							<div class="edit__field">
-								<span class="edit__label">🍽 Meals</span>
+								<span class="edit__label">Meals</span>
 								<input type="hidden" name="meal_links" value="1" />
 								{mealOptions.map((m) => (
 									<label class="edit__toggle">
@@ -704,7 +695,7 @@ const exInk = exertionInk(activity.exertion);
 							))}
 							{activity.private_notes && (
 								<div class="head__private">
-									<div class="head__private-label"><span aria-hidden="true">🔒</span> Private note</div>
+									<div class="head__private-label">Private note</div>
 									<p class="head__private-text">{activity.private_notes}</p>
 								</div>
 							)}
@@ -1286,7 +1277,6 @@ const exInk = exertionInk(activity.exertion);
 		padding: 0.55rem 0.4rem 0.55rem 0.75rem;
 		background: #f8fbfd;
 		border: 1px solid #c9d4dc;
-		border-left: 3px solid #1c6e8c;
 		border-radius: 8px;
 	}
 	.movie-chosen__title {

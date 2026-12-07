@@ -13,7 +13,7 @@ import { requireOwner } from '../../lib/auth';
 import SiteHeader from '../../components/SiteHeader.astro';
 import { ALPINE } from '../../lib/activity-tokens';
 import { getConnection, type StravaConnection } from '../../lib/strava';
-import { SPORTS } from '../../lib/sports';
+import { SPORTS, sportMeta } from '../../lib/sports';
 
 export const prerender = false;
 
@@ -73,7 +73,7 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-US',
 						Sport
 						<select id="sport" name="sport">
 							<option value="">from the file</option>
-							{SPORTS.map((s) => <option value={s}>{s}</option>)}
+							{SPORTS.map((s) => <option value={s}>{sportMeta(s).label}</option>)}
 						</select>
 					</label>
 					<button id="send" class="btn btn--primary" type="submit" disabled>Import</button>

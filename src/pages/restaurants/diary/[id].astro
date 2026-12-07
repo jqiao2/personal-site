@@ -62,7 +62,6 @@ const paragraphs = (visit.review ?? '').split(/\n{2,}/).map((p) => p.trim()).fil
 	<div class="rl-page rl-page--flush">
 		<div class="rl-topbar">
 			<BackLink href="/restaurants/diary" label="Diary" theme="restaurant" />
-			<span class="rl-tag">Diary</span>
 		</div>
 
 		<div class="rl-split entry">
@@ -125,7 +124,7 @@ const paragraphs = (visit.review ?? '').split(/\n{2,}/).map((p) => p.trim()).fil
 					visit.private_note && (
 						<div class="entry__private">
 							<div class="entry__private-label">
-								<span aria-hidden="true">🔒</span>Private note
+								Private note
 							</div>
 							<p class="rl-prose">{visit.private_note}</p>
 						</div>

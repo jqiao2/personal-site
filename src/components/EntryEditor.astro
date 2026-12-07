@@ -239,7 +239,7 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 						aria-expanded="false"
 						aria-controls="ee-private"
 					>
-						<span class="privnote__lock" aria-hidden="true">🔒</span>Private note
+						Private note
 					</button>
 					<textarea id="ee-private" class="privnote__box" rows="3" hidden></textarea>
 				</div>
@@ -458,18 +458,9 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 		border-color: #6b3a3f;
 		outline: none;
 	}
-	.privnote__lock {
-		font-size: 11px;
-		filter: grayscale(1);
-		opacity: 0.75;
-	}
 	.privnote__toggle[aria-expanded='true'] {
 		color: #ddc9b4;
 		border-color: #6b3a3f;
-	}
-	.privnote__toggle[aria-expanded='true'] .privnote__lock {
-		filter: none;
-		opacity: 1;
 	}
 	.privnote__box {
 		margin-top: 8px;
