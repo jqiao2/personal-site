@@ -72,6 +72,33 @@ function lineGeoJSON() {
 // busiest platform carries the name, so a complex is labeled once.
 const names = Object.fromEntries(STATIONS.map((s) => [s.id, s.name]));
 
+// Which services stop at each platform (",A,C,E,"), so a highlighted line lights
+// its own platform of a complex (Fulton St's 2/3, not its A/C): a segment's end
+// belongs to the platform of its station nearest where its track ends.
+const platformSvcs = new Map<(typeof STOPS)[number], Set<string>>();
+
+for (const sg of SEGMENTS) {
+	const pieces = LINES[sg.id];
+
+	if (!pieces?.length) continue;
+
+	for (const [st, end] of [[sg.a, pieces[0].c[0]], [sg.b, pieces.at(-1)!.c.at(-1)!]] as const) {
+		let best: (typeof STOPS)[number] | null = null, bestD = Infinity;
+
+		for (const p of STOPS) {
+			if (p.id !== st) continue;
+			const d = Math.hypot(p.c[0] - end[0], p.c[1] - end[1]);
+
+			if (d < bestD) { bestD = d; best = p; }
+		}
+
+		if (!best) continue;
+
+		if (!platformSvcs.has(best)) platformSvcs.set(best, new Set());
+		platformSvcs.get(best)!.add(sg.svc);
+	}
+}
+
 function stationGeoJSON() {
 	const labeled = new Set<number>();
 
@@ -83,7 +110,7 @@ function stationGeoJSON() {
 
 			return {
 				type: 'Feature' as const,
-				properties: { id: p.id, name: first ? names[p.id] : '', n: p.n },
+				properties: { id: p.id, name: first ? names[p.id] : '', n: p.n, svcs: ',' + [...(platformSvcs.get(p) ?? [])].join(',') + ',' },
 				geometry: { type: 'Point' as const, coordinates: p.c },
 			};
 		}),
@@ -229,15 +256,24 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 9, 'line-offset': offset },
 		});
 
-		// the line picked in the sidebar, at full color over the dimmed rest, ridden or not
+		// the line picked in the sidebar, wider, over the dimmed rest: unridden
+		// stretches faded, then the ridden ones at full color over them (a shared
+		// regional trunk is one feature per line, stacked)
 		for (const src of ['rr', 'seg']) {
-			map.addLayer({
-				id: src + '-hl',
-				type: 'line',
-				source: src,
-				layout: { 'line-cap': 'round', 'line-join': 'round' },
-				paint: { 'line-color': ['get', 'color'], 'line-opacity': ['case', lit, 1, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.6, 13, 4.2, 16, 6.4], 'line-offset': offset },
-			});
+			for (const ridden of [false, true]) {
+				map.addLayer({
+					id: src + '-hl' + (ridden ? '-on' : ''),
+					type: 'line',
+					source: src,
+					layout: { 'line-cap': 'round', 'line-join': 'round' },
+					paint: {
+						'line-color': ridden ? ['get', 'color'] : ['get', 'faded'],
+						'line-opacity': ['case', ['all', lit, ridden ? on : true], 1, 0],
+						'line-width': ['interpolate', ['linear'], ['zoom'], 8, 2.6, 13, 4.2, 16, 6.4],
+						'line-offset': offset,
+					},
+				});
+			}
 		}
 
 		// the ride being picked, over every line: a pale casing, then the line at full color
@@ -440,13 +476,11 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	}
 
 	// ---- the line picked in the sidebar ----
-	let hl: { segs: string[]; sts: (number | string)[] } | null = null;
+	let hl: { segs: string[]; sts: (number | string)[]; svc?: string } | null = null;
 
 	// what dims while a line is picked, and how: [layer, paint property]
 	const DIMMED: [string, string][] = [
-		['seg', 'line-opacity'], ['rr', 'line-opacity'], ['rr-ferry', 'line-opacity'],
-		['st', 'circle-opacity'], ['st', 'circle-stroke-opacity'], ['rr-st', 'circle-opacity'], ['rr-st', 'circle-stroke-opacity'],
-		['link', 'line-opacity'], ['link-edge', 'line-opacity'],
+		['seg', 'line-opacity'], ['rr', 'line-opacity'], ['rr-ferry', 'line-opacity'], ['rr-st', 'circle-opacity'], ['rr-st', 'circle-stroke-opacity'],
 	];
 
 	function paintHl() {
@@ -454,6 +488,13 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			// SAFETY: every entry names a paint property of its layer's type.
 			map.setPaintProperty(layer, prop as 'line-opacity', hl ? ['case', lit, 1, DIM] : 1);
 		}
+
+		// a subway line lights its own platforms only; a complex's walkways dim
+		const mine: maplibregl.ExpressionSpecification | number = hl?.svc ? ['case', ['in', ',' + hl.svc + ',', ['get', 'svcs']], 1, DIM] : hl ? DIM : 1;
+
+		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('st', prop, mine);
+
+		for (const layer of ['link', 'link-edge']) map.setPaintProperty(layer, 'line-opacity', hl ? DIM : 1);
 
 		// the ridden overlays: a ridden stretch of another line dims with the rest
 		for (const layer of ['rr-on', 'rr-ferry-on']) map.setPaintProperty(layer, 'line-opacity', hl ? ['case', on, ['case', lit, 1, DIM], 0] : ['case', on, 1, 0]);
@@ -474,7 +515,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	 * Pick a line (its segments and stations) to see its whole route: it is drawn
 	 * bright, everything else dims, and the map jumps to fit it. null clears it.
 	 */
-	function highlight(segs: string[] | null, sts: (number | string)[] = []) {
+	function highlight(segs: string[] | null, sts: (number | string)[] = [], svc?: string) {
 		if (loaded && hl) {
 			for (const id of hl.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { hl: false });
 
@@ -486,7 +527,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			}
 		}
 
-		hl = segs && { segs, sts };
+		hl = segs && { segs, sts, svc };
 
 		if (!loaded) return;
 		paintHl();

@@ -409,6 +409,25 @@ import SiteHeader from '../components/SiteHeader.astro';
 				display: grid;
 				gap: 10px;
 			}
+			/* a regional line's bullet: its code on the railroad's color, like a subway bullet */
+			.sm-bullet.pill {
+				width: auto;
+				min-width: 26px;
+				height: 20px;
+				padding: 0 6px;
+				border-radius: 10px;
+				font-size: 10px;
+				letter-spacing: 0.2px;
+			}
+			.sm-rr-lines {
+				display: grid;
+				grid-template-columns: repeat(2, 1fr);
+				gap: 10px 16px;
+				margin: 2px 0 8px;
+			}
+			.sm-rr-lines .sm-row {
+				grid-template-columns: auto 1fr;
+			}
 			.sm-rr-row {
 				display: grid;
 				grid-template-columns: 1fr auto;
@@ -480,7 +499,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { BULLETS } from '../scripts/subway-bullets.js';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
-			import { ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
+			import { lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -521,6 +540,18 @@ import SiteHeader from '../components/SiteHeader.astro';
 				return b;
 			}
 
+			// A regional line's bullet: its short code (PW, HAR, NEC) in its color, the
+			// way the subway's lines are told apart; the full name on hover.
+			const rrCode = (id: string) => id.replace(/^(P|FY|SIF)-/, '');
+
+			function makePill(id: string) {
+				const ln = rrLine[id], b = makeBullet(rrCode(id), ln.color);
+				b.classList.add('pill');
+				b.title = ln.railroad + ' ' + ln.name;
+
+				return b;
+			}
+
 			// ---- hover tooltip: the line's bullet beside the cursor ----
 			const tipEl = document.getElementById('sm-tip')!;
 
@@ -534,6 +565,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			function showStTip(s: SubwayStation, e: { clientX: number; clientY: number }) {
 				const b = BULLETS[s.id];
+
 				const kids = s.svcs.flatMap((v) => {
 					const one = makeBullet(v, svcColor[v]);
 
@@ -576,23 +608,31 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const trunkRidden = (id: string) => trunkOf(id).some((m) => marks.seg[m]);
 
+			// which lines run over a stretch or call at a station: every line whose
+			// route (lineRoute: its own segments, holes filled) has it
+			const lineIds = RR_LINES.map((l) => l.id);
+
+			const routeOf = Object.fromEntries(lineIds.map((l) => [l, { segs: new Set(lineRoute(l).segs), sts: new Set(lineRoute(l).sts) }]));
+
+			const linesOver = (id: string) => lineIds.filter((l) => trunkOf(id).some((m) => routeOf[l].segs.has(m)));
+
 			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
-				const sg = rrSeg[id], ln = rrLine[sg.l], names = trunkOf(id).map((m) => rrLine[rrSeg[m].l].name);
-				const label = names.length > 1 ? ln.railroad + ' ' + names.join(', ') : ln.name === ln.railroad ? ln.name : ln.railroad + ' ' + ln.name;
-				placeTip([chip(ln.color), label + ' · ' + rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (trunkRidden(id) ? ' · ridden' : '')], e);
+				const sg = rrSeg[id];
+				placeTip([...linesOver(id).map(makePill), rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (trunkRidden(id) ? ' · ridden' : '')], e);
 			}
 
 			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
-				const colors = [...new Set(RR_SEGS.filter((sg) => sg.a === id || sg.b === id).map((sg) => rrLine[sg.l].color))];
-				placeTip([...colors.map(chip), rrSt[id].name + (marks.st[id] ? ' · visited' : '')], e);
+				placeTip([...lineIds.filter((l) => routeOf[l].sts.has(id)).map(makePill), rrSt[id].name + (marks.st[id] ? ' · visited' : '')], e);
 			}
 
 			function placeTip(kids: (Node | string)[], e: { clientX: number; clientY: number }) {
 				tipEl.replaceChildren(...kids);
 				const r = tipEl.parentElement!.getBoundingClientRect();
-				tipEl.style.left = e.clientX - r.left + 14 + 'px';
-				tipEl.style.top = e.clientY - r.top + 14 + 'px';
 				tipEl.hidden = false;
+				// a long one (Jamaica's eleven branches) goes left of the cursor rather than off the map
+				const x = e.clientX - r.left + 14, w = tipEl.offsetWidth;
+				tipEl.style.left = (x + w > r.width - 8 ? Math.max(8, x - 28 - w) : x) + 'px';
+				tipEl.style.top = e.clientY - r.top + 14 + 'px';
 			}
 
 			function hideTip() { tipEl.hidden = true; }
@@ -628,8 +668,15 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// the lit line's segments and stations: a subway service's, or a whole railroad's
 			function paintLit() {
 				if (!lit) return geo?.highlight(null);
+
+				if (lit.startsWith('rl:')) {
+					const r = lineRoute(lit.slice(3));
+
+					return geo?.highlight(r.segs, r.sts);
+				}
+
 				const segs: { id: string; a: number | string; b: number | string }[] = lit.startsWith('rr:') ? RR_SEGS.filter((sg) => rrLine[sg.l].railroad === lit!.slice(3)) : SEGMENTS.filter((sg) => sg.svc === lit);
-				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))]);
+				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))], lit.startsWith('rr:') ? undefined : lit);
 			}
 
 			SERVICES.forEach((sv) => {
@@ -671,6 +718,26 @@ import SiteHeader from '../components/SiteHeader.astro';
 				row.append(rr, pct, bar);
 				rrWrap.appendChild(row);
 				rrRowEls[rr] = { pct, bar: barIn };
+
+				// its lines, one row each, as the subway's services are
+				const lines = Object.assign(document.createElement('div'), { className: 'sm-rr-lines' });
+
+				for (const ln of RR_LINES.filter((l) => l.railroad === rr)) {
+					const lr = rowButton('rl:' + ln.id, 'Show ' + ln.railroad + ' ' + ln.name + ' on the map');
+					lr.className = 'sm-row';
+					const info = Object.assign(document.createElement('div'), { className: 'sm-rowinfo' });
+					const lpct = Object.assign(document.createElement('div'), { className: 'sm-rowpct' });
+					const lbar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
+					const lbarIn = document.createElement('div');
+					lbarIn.style.background = ln.color;
+					lbar.appendChild(lbarIn);
+					info.append(lpct, lbar);
+					lr.append(makePill(ln.id), info);
+					lines.appendChild(lr);
+					rrRowEls['rl:' + ln.id] = { pct: lpct, bar: lbarIn };
+				}
+
+				rrWrap.appendChild(lines);
 			});
 
 			function renderRegional() {
@@ -688,6 +755,22 @@ import SiteHeader from '../components/SiteHeader.astro';
 					rrRowEls[rr].pct.textContent = pct + '%';
 					rrRowEls[rr].bar.style.width = pct + '%';
 				});
+
+				// a line's share of its own route, shared stretches ridden on any line included
+				for (const id of lineIds) {
+					let t = 0, r = 0;
+
+					for (const sg of routeOf[id].segs) {
+						t += rrSeg[sg].mi;
+
+						if (trunkRidden(sg)) r += rrSeg[sg].mi;
+					}
+
+					const pct = t ? Math.round((100 * r) / t) : 0;
+					rrRowEls['rl:' + id].pct.textContent = pct + '%';
+					rrRowEls['rl:' + id].bar.style.width = pct + '%';
+				}
+
 				const visited = RR_STATIONS.filter((st) => marks.st[st.id]).length;
 				document.getElementById('sm-rr-st')!.textContent = visited + ' / ' + RR_STATIONS.length + ' stations visited';
 				document.getElementById('sm-rr-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
@@ -885,7 +968,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// MapLibre and the network's geometry load after the page, in their own chunk.
 			const geoEl = document.getElementById('sm-geo')!;
 
-			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[]) => void } | null = null;
+			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[], svc?: string) => void } | null = null;
 
 			import('../scripts/subway-geo-map').then(({ mountGeoMap }) => {
 				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, pickStation, (h, e) => {

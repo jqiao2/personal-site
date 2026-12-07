@@ -509,6 +509,26 @@ const toLonLat = ([x, y]) => round([LON(x), LAT(y)]);
 
 const MI = 1609.344;
 
+// One building, two railroads' stations: each railroad's GTFS has its own stop
+// for it, and the second is folded into the first. Segment ids keep the
+// railroad's own stop (the saved log is keyed by them); only their ends move,
+// so a ride on either railroad starts and ends at the one marker. The marker
+// sits halfway between the two GTFS points. subway-marks.ts moves a visit
+// logged at a folded stop onto the one it went into.
+const SAME_STATION = {
+  "nj:105": "li:237", // NJ Transit's New York Penn Station -> the LIRR's Penn Station
+  "li:349": "mn:1", // the LIRR's Grand Central (Madison, under the terminal) -> Metro-North's Grand Central
+};
+
+const canon = (id) => SAME_STATION[id] ?? id;
+
+for (const [from, to] of Object.entries(SAME_STATION)) {
+  const a = stations.get(from), b = stations.get(to);
+
+  b.p = [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2];
+  stations.delete(from);
+}
+
 const out = {
   lines: lines.map(({ code, railroad, name, color }) => {
     const line = { id: code, railroad, name, color: ONE_COLOR[railroad] ?? color };
@@ -518,7 +538,7 @@ const out = {
     return line;
   }),
   stations: [...stations.values()].map((s) => ({ id: s.id, name: s.name, c: toLonLat(s.p) })),
-  segs: segs.map(({ sg, pts }) => ({ id: sg.id, l: sg.svc, a: sg.a, b: sg.b, mi: +(pathLen(pts) / MI).toFixed(3), p: sections[sg.id].map((pc) => ({ o: pc.o, c: pc.pts.map(toLonLat) })) })),
+  segs: segs.map(({ sg, pts }) => ({ id: sg.id, l: sg.svc, a: canon(sg.a), b: canon(sg.b), mi: +(pathLen(pts) / MI).toFixed(3), p: sections[sg.id].map((pc) => ({ o: pc.o, c: pc.pts.map(toLonLat) })) })),
 };
 
 fs.writeFileSync(
