@@ -55,6 +55,23 @@ import SiteHeader from '../components/SiteHeader.astro';
 				</div>
 
 				<aside class="sm-side">
+					<!-- a highlighted line's route strip, in place of the lists below -->
+					<div id="sm-line" class="sm-line" hidden>
+						<button id="sm-line-back" class="sm-line-back" type="button">&larr; All lines</button>
+						<div class="sm-line-head">
+							<div id="sm-line-badge"></div>
+							<div>
+								<div id="sm-line-name" class="sm-line-name"></div>
+								<div id="sm-line-sub" class="sm-line-sub"></div>
+							</div>
+						</div>
+						<div class="sm-line-ridden">
+							<svg id="sm-line-ring" class="sm-line-ring" viewBox="0 0 44 44" aria-hidden="true"></svg>
+							<div id="sm-line-mi" class="sm-line-mi"></div>
+						</div>
+						<div id="sm-line-strip" class="sm-strip"></div>
+					</div>
+					<div id="sm-main" class="sm-main">
 					<div>
 						<div class="sm-title">Subway log</div>
 						<div id="sm-tot-st" class="sm-tot-st">Loading network…</div>
@@ -86,6 +103,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 						stretch of line to mark just that. Click a line above to see its whole route on the map.
 						Export to back up.
 					</p>
+					</div>
 				</aside>
 			</div>
 		</section>
@@ -287,6 +305,122 @@ import SiteHeader from '../components/SiteHeader.astro';
 				display: flex;
 				flex-direction: column;
 				gap: 18px;
+			}
+			.sm-main,
+			.sm-line {
+				display: flex;
+				flex-direction: column;
+				gap: 18px;
+			}
+			.sm-main[hidden],
+			.sm-line[hidden] {
+				display: none;
+			}
+			.sm-line {
+				gap: 12px;
+			}
+			.sm-line-back {
+				align-self: flex-start;
+				border: 1px solid #4a2529;
+				border-radius: 8px;
+				background: none;
+				color: #ddc9b4;
+				font: 600 12px Archivo, Arial, sans-serif;
+				padding: 6px 10px;
+				cursor: pointer;
+			}
+			.sm-line-back:hover {
+				border-color: #d9b45a;
+			}
+			.sm-line-head {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.sm-line-head .sm-bullet {
+				width: 40px;
+				height: 40px;
+				font-size: 20px;
+			}
+			.sm-line-head .sm-bullet.pill {
+				width: auto;
+				height: 28px;
+				font-size: 13px;
+				padding: 0 9px;
+				border-radius: 14px;
+			}
+			.sm-line-name {
+				font-family: var(--font-newsreader);
+				font-size: 24px;
+				font-weight: 500;
+				color: #f4e8d1;
+				line-height: 1.1;
+			}
+			.sm-line-sub {
+				margin-top: 3px;
+				font-size: 12px;
+				color: #a2857a;
+			}
+			.sm-line-ridden {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+			.sm-line-ring {
+				width: 44px;
+				height: 44px;
+				flex: none;
+			}
+			.sm-line-mi {
+				font-size: 13px;
+				color: #ddc9b4;
+			}
+			/* the route strip: a gutter of track and station rings, a name per row */
+			.sm-strip {
+				position: relative;
+			}
+			.sm-strip svg {
+				position: absolute;
+				left: 0;
+				top: 0;
+				pointer-events: none;
+			}
+			.sm-strip-row {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				width: 100%;
+				height: 26px;
+				border: none;
+				background: none;
+				text-align: left;
+				color: #ddc9b4;
+				font: 500 13px Archivo, Arial, sans-serif;
+				cursor: pointer;
+				white-space: nowrap;
+				overflow: hidden;
+			}
+			.sm-strip-row:hover {
+				color: #f4e8d1;
+				background: #2a1517;
+			}
+			.sm-strip-row .sm-bullet {
+				width: 15px;
+				height: 15px;
+				font-size: 8px;
+				flex: none;
+			}
+			.sm-strip-row .sm-bullet.pill {
+				width: auto;
+				min-width: 0;
+				height: 15px;
+				padding: 0 4px;
+				font-size: 7.5px;
+			}
+			.sm-strip-name {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				margin-right: 4px;
 			}
 			.sm-title {
 				font-family: var(--font-newsreader);
@@ -500,6 +634,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import type { SubwaySegment, SubwayStation } from '../scripts/subway-data.js';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
 			import { lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
+			import { routeStrip, type StripEdge } from '../scripts/subway-route-strip';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -665,6 +800,118 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 				if (key) rowButtons[key].setAttribute('aria-pressed', 'true');
 				paintLit();
+				renderLine();
+				document.querySelector('.sm-side')!.scrollTop = 0;
+			}
+
+			// ---- the lit line's route strip, in place of the sidebar's lists ----
+			const lineEl = document.getElementById('sm-line')!, mainEl = document.getElementById('sm-main')!;
+
+			document.getElementById('sm-line-back')!.addEventListener('click', () => lightLine(null));
+
+			const SVG = 'http://www.w3.org/2000/svg';
+
+			function svgEl(tag: string, attrs: Record<string, string | number>) {
+				const el = document.createElementNS(SVG, tag);
+
+				for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+
+				return el;
+			}
+
+			const ROW = 26, COL = 14;
+
+			// the lit line as strip edges, each with its miles and whether it is ridden
+			/** The lit line's track for its strip: each stretch with its miles and whether it is ridden. */
+			type LitTrack = { edges: (StripEdge & { mi: number; on: boolean })[]; color: string };
+
+			function litEdges(): LitTrack {
+				const key = lit!;
+
+				if (!key.startsWith('rl:') && !key.startsWith('rr:')) {
+					const sv = SERVICES.find((v) => v.svc === key)!;
+
+					return { color: sv.color, edges: SEGMENTS.filter((sg) => sg.svc === key).map((sg) => ({ a: String(sg.a), b: String(sg.b), seg: sg.id, mi: MILES[sg.id] ?? 0, on: !!marks.seg[sg.id] })) };
+				}
+
+				// a railroad's shared stretch once, at its first line's segment
+				const ids = key.startsWith('rl:') ? lineRoute(key.slice(3)).segs : [...new Set(RR_SEGS.filter((sg) => rrLine[sg.l].railroad === key.slice(3)).map((sg) => trunkOf(sg.id)[0]))];
+				const color = key.startsWith('rl:') ? rrLine[key.slice(3)].color : RR_LINES.find((l) => l.railroad === key.slice(3))!.color;
+
+				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, mi: rrSeg[id].mi, on: trunkRidden(id) })) };
+			}
+
+			// the other lines at a station, as bullets: a subway complex's services, or a
+			// regional station's lines
+			function transfers(id: string) {
+				if (stById[Number(id)]) return stById[Number(id)].svcs.filter((v) => v !== lit).map((v) => makeBullet(v, svcColor[v]));
+
+				return lineIds.filter((l) => 'rl:' + l !== lit && routeOf[l].sts.has(id)).map(makePill);
+			}
+
+			function renderLine() {
+				lineEl.hidden = !lit;
+				mainEl.hidden = !!lit;
+
+				if (!lit) return;
+				const key = lit, { edges, color } = litEdges();
+
+				// header: the line's badge, name, system and length, and a ring of % ridden
+				const badge = document.getElementById('sm-line-badge')!;
+				let name: string, sub: string;
+
+				if (key.startsWith('rl:')) {
+					const ln = rrLine[key.slice(3)];
+					badge.replaceChildren(makePill(ln.id));
+					name = ln.name;
+					sub = ln.railroad;
+				} else if (key.startsWith('rr:')) {
+					badge.replaceChildren();
+					name = key.slice(3);
+					sub = RR_LINES.filter((l) => l.railroad === name).length + ' lines';
+				} else {
+					badge.replaceChildren(makeBullet(key, color));
+					name = key + ' train';
+					sub = 'NYC Subway';
+				}
+
+				const total = edges.reduce((t, e) => t + e.mi, 0), ridden = edges.reduce((t, e) => t + (e.on ? e.mi : 0), 0), pct = total ? Math.round((100 * ridden) / total) : 0;
+				document.getElementById('sm-line-name')!.textContent = name;
+				document.getElementById('sm-line-sub')!.textContent = sub + ' · ' + total.toFixed(1) + ' mi';
+				document.getElementById('sm-line-mi')!.textContent = ridden.toFixed(1) + ' of ' + total.toFixed(1) + ' mi ridden';
+				const ring = document.getElementById('sm-line-ring')!, C = 2 * Math.PI * 18;
+				ring.replaceChildren(
+					svgEl('circle', { cx: 22, cy: 22, r: 18, fill: 'none', stroke: '#3a1d1f', 'stroke-width': 4 }),
+					svgEl('circle', { cx: 22, cy: 22, r: 18, fill: 'none', stroke: color, 'stroke-width': 4, 'stroke-dasharray': (C * pct) / 100 + ' ' + C, transform: 'rotate(-90 22 22)' }),
+					Object.assign(svgEl('text', { x: 22, y: 26, 'text-anchor': 'middle', fill: '#f4e8d1', 'font-size': 11, 'font-weight': 600 }), { textContent: pct + '%' }),
+				);
+
+				// the strip: track first (unridden faded, ridden over it), then the rings
+				const strip = routeStrip(edges), cols = Math.max(0, ...strip.rows.map((r) => r.col)) + 1, w = cols * COL + 10;
+				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
+				const svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
+				const on = new Map(edges.map((e) => [e.seg, e.on]));
+
+				for (const ridden of [false, true]) {
+					for (const e of strip.edges) {
+						if (!!on.get(e.seg) !== ridden) continue;
+						svg.append(svgEl('line', { x1: x(e.from), y1: y(e.from), x2: x(e.to), y2: y(e.to), stroke: color, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': 4, 'stroke-linecap': 'round' }));
+					}
+				}
+
+				strip.rows.forEach((r, i) => svg.append(svgEl('circle', { cx: x(i), cy: y(i), r: 5, fill: marks.st[r.id] ? '#ecebe6' : '#20100f', stroke: marks.st[r.id] ? '#ecebe6' : color, 'stroke-width': 2 })));
+
+				// a row per station: its name and transfers; a click starts a ride there
+				const rows = strip.rows.map((r) => {
+					const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sm-strip-row', title: 'Start a ride at ' + stationName[r.id] });
+					b.style.paddingLeft = w + 'px';
+					b.append(Object.assign(document.createElement('span'), { className: 'sm-strip-name', textContent: stationName[r.id] }), ...transfers(r.id));
+					b.addEventListener('click', () => pickStation(r.id));
+
+					return b;
+				});
+
+				document.getElementById('sm-line-strip')!.replaceChildren(svg, ...rows);
 			}
 
 			// the lit line's segments and stations: a subway service's, or a whole railroad's
@@ -799,6 +1046,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 				document.getElementById('sm-tot-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
 				document.getElementById('sm-tot-pct')!.textContent = Math.round((100 * ridden) / total) + '% of the system ridden';
 				renderRegional();
+
+				if (lit) renderLine();
 				geo?.show(marks);
 				renderPick();
 			}
