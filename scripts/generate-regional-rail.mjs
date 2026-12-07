@@ -505,6 +505,24 @@ const trunkSections = sectionLines([...drawn.values()], order, { sameTrack: 40, 
 
 const sections = Object.fromEntries(segs.map(({ sg }) => [sg.id, trunkSections[trunkOf(sg)]]));
 
+// PATH runs under 6 Av from 33 St to 9 St, the same street as the subway's
+// B/D/F/M, which this bundler never sees: both were drawn on one centerline,
+// PATH over the orange. PATH's stretch there moves STEP_ASIDE slots to the west
+// of it, out from under the subway's line.
+const ASIDE = new Set(["p:26724", "p:26723", "p:26722", "p:26725"]); // 33 St, 23 St, 14 St, 9 St
+
+const STEP_ASIDE = 1.6;
+
+for (const { sg } of segs) {
+  if (!ASIDE.has(sg.a) || !ASIDE.has(sg.b)) continue;
+
+  for (const pc of sections[sg.id]) {
+    // the slot's sign is the right of the piece's own direction; west is right going north
+    const dy = pc.pts.at(-1)[1] - pc.pts[0][1], dx = pc.pts.at(-1)[0] - pc.pts[0][0];
+    pc.o += (dy - dx > 0 ? -1 : 1) * STEP_ASIDE;
+  }
+}
+
 const toLonLat = ([x, y]) => round([LON(x), LAT(y)]);
 
 const MI = 1609.344;
