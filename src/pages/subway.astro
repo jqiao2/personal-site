@@ -835,9 +835,16 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const ROW = 26, COL = 14;
 
-			// commuter rail diagrams hang from their Manhattan and Hoboken terminals as a
-			// tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
+			// a whole railroad's diagram hangs from its Manhattan and Hoboken terminals as
+			// a tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
 			const TERMINALS = ['li:237', 'mn:1', 'nj:63'];
+
+			// any other diagram runs north to south, or west to east for a line that runs
+			// more that way: regional stations by their coordinates, subway ones by the
+			// schematic's (y grows southward), which keeps the compass
+			const at = new Map<string, [number, number]>([...RR_STATIONS.map((st): [string, [number, number]] => [st.id, [st.c[0], st.c[1]]]), ...STATIONS.map((st): [string, [number, number]] => [String(st.id), [st.x, -st.y]])]);
+
+			const stripPos = (id: string): [number, number] => at.get(id) ?? [0, 0];
 
 			// the lit line as strip edges, each with its miles and whether it is ridden
 			/** The lit line's track for its strip: each stretch with its miles and whether it is ridden. */
@@ -906,7 +913,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				);
 
 				// the strip: track first (unridden faded, ridden over it), then the rings
-				const strip = routeStrip(edges, key.startsWith('rr:') || key.startsWith('rl:') ? TERMINALS : []), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
+				const strip = routeStrip(edges, key.startsWith('rr:') ? TERMINALS : [], stripPos), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
 				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
 				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
 				const on = new Map(edges.map((e) => [e.seg, e.on]));

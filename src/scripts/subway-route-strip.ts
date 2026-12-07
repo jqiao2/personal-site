@@ -17,7 +17,9 @@ export type StripRow = { id: string; col: number };
 
 export type Strip = { rows: StripRow[]; edges: { from: number; to: number; seg: string }[] };
 
-export function routeStrip(edges: StripEdge[], roots: string[] = []): Strip {
+// pos: a station's [east, north], to turn each run north end up (west end, for a
+// line that runs more east-west than north-south)
+export function routeStrip(edges: StripEdge[], roots: string[] = [], pos?: (id: string) => [number, number]): Strip {
 	const adj = new Map<string, string[]>(), weight = new Map<string, number>();
 	const pair = (u: string, v: string) => (u < v ? u + '|' + v : v + '|' + u);
 
@@ -144,6 +146,13 @@ export function routeStrip(edges: StripEdge[], roots: string[] = []): Strip {
 	for (const start of adj.keys()) {
 		if (used.has(start)) continue;
 		const end = farthest(start).at(-1)!, main = farthest(end);
+
+		if (pos) {
+			const [e0, n0] = pos(main[0]), [e1, n1] = pos(main.at(-1)!);
+
+			if (Math.abs(n1 - n0) >= Math.abs(e1 - e0) ? n1 > n0 : e1 < e0) main.reverse();
+		}
+
 		rows.push(...lay(main, 0));
 	}
 
