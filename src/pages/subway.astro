@@ -555,9 +555,11 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// ---- hover tooltip: the line's bullet beside the cursor ----
 			const tipEl = document.getElementById('sm-tip')!;
 
-			function showTip(sg: SubwaySegment, e: { clientX: number; clientY: number }) {
+			// a trunk's services share one line: every one under the cursor shows its bullet
+			function showTip(sg: SubwaySegment, all: string[], e: { clientX: number; clientY: number }) {
+				const svcs = [...new Set(all.map((id) => segById[id].svc))].sort((x, y) => SERVICES.findIndex((v) => v.svc === x) - SERVICES.findIndex((v) => v.svc === y));
 				const text = stById[sg.a].name + ' ↔ ' + stById[sg.b].name + (marks.seg[sg.id] ? ' · ridden' : '');
-				placeTip([makeBullet(sg.svc, sg.color), text], e);
+				placeTip([...svcs.map((v) => makeBullet(v, segById[all.find((id) => segById[id].svc === v)!].color)), text], e);
 			}
 
 			// a station shows the bullet of every line that stops there
@@ -973,7 +975,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import('../scripts/subway-geo-map').then(({ mountGeoMap }) => {
 				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, pickStation, (h, e) => {
 					if (!h) hideTip();
-					else if (h.kind === 'seg') showTip(segById[h.id], e);
+					else if (h.kind === 'seg') showTip(segById[h.id], h.all, e);
 					else if (h.kind === 'st') showStTip(stById[h.id], e);
 					else if (h.kind === 'rseg') showRrTip(h.id, e);
 					else showRrStTip(h.id, e);

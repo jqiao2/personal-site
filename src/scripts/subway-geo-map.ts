@@ -38,6 +38,8 @@ const lit: maplibregl.ExpressionSpecification = ['boolean', ['feature-state', 'h
 
 const DIM = 0.22;
 
+const HL_REACH = 16; // px: how far a click finds a highlighted line's station
+
 // Unridden track is the service color faded into the (dark) ground, as the
 // diagram fades it into its pale one. An opaque color rather than line-opacity:
 // a segment is several pieces, and translucent pieces darken where their round
@@ -110,7 +112,8 @@ function stationGeoJSON() {
 
 			return {
 				type: 'Feature' as const,
-				properties: { id: p.id, name: first ? names[p.id] : '', n: p.n, svcs: ',' + [...(platformSvcs.get(p) ?? [])].join(',') + ',' },
+				// `nm` on every platform: a highlighted line labels its own platform of a complex
+				properties: { id: p.id, name: first ? names[p.id] : '', nm: names[p.id], n: p.n, svcs: ',' + [...(platformSvcs.get(p) ?? [])].join(',') + ',' },
 				geometry: { type: 'Point' as const, coordinates: p.c },
 			};
 		}),
@@ -158,7 +161,7 @@ function linkGeoJSON() {
 const offset: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'o'], 2.6], 13, ['*', ['get', 'o'], 4], 16, ['*', ['get', 'o'], 6.4]];
 
 /** What the cursor is over: a subway segment/station, or a regional one (`rseg`/`rst`). */
-export type GeoHit = { kind: 'seg' | 'rseg' | 'rst'; id: string } | { kind: 'st'; id: number };
+export type GeoHit = { kind: 'rseg' | 'rst'; id: string } | { kind: 'seg'; id: string; all: string[] } | { kind: 'st'; id: number };
 
 export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) => void, onSt: (id: number | string) => void, onHover: (h: GeoHit | null, e: MouseEvent) => void) {
 	const t = SUBWAY_MAP_TOKENS;
@@ -237,17 +240,23 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 9, 'line-offset': offset },
 		});
 
-		map.addLayer({
-			id: 'seg',
-			type: 'line',
-			source: 'seg',
-			layout: { 'line-cap': 'round', 'line-join': 'round' },
-			paint: {
-				'line-color': ['case', on, ['get', 'color'], ['get', 'faded']],
-				'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['case', on, 2.4, 2], 13, ['case', on, 3.6, 3], 16, ['case', on, 5.5, 4.6]],
-				'line-offset': offset,
-			},
-		});
+		// Services of one color share a trunk's one line (generate-subway-geo.mjs), on
+		// top of each other, so as with the regional lines every service is drawn
+		// faded first and the ridden ones over it.
+		for (const ridden of [false, true]) {
+			map.addLayer({
+				id: ridden ? 'seg-on' : 'seg',
+				type: 'line',
+				source: 'seg',
+				layout: { 'line-cap': 'round', 'line-join': 'round' },
+				paint: {
+					'line-color': ridden ? ['get', 'color'] : ['get', 'faded'],
+					'line-opacity': ridden ? ['case', on, 1, 0] : 1,
+					'line-width': ridden ? ['interpolate', ['linear'], ['zoom'], 10, 2.4, 13, 3.6, 16, 5.5] : ['interpolate', ['linear'], ['zoom'], 10, 2, 13, 3, 16, 4.6],
+					'line-offset': offset,
+				},
+			});
+		}
 
 		map.addLayer({
 			id: 'seg-hit',
@@ -388,7 +397,13 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			return Math.hypot(q.x - p.x, q.y - p.y);
 		};
 
-		const station = map.queryRenderedFeatures(box, { layers: ['st', 'rr-st'] }).sort((a, b) => near(a) - near(b))[0];
+		// While a line is highlighted its own stations reach further (HL_REACH px), so a
+		// click near the line lands on them; anywhere else the usual small box still
+		// finds any station.
+		const ofLine = (f: maplibregl.MapGeoJSONFeature) => !!hl && (f.layer.id === 'st' ? (hl.svc ? String(f.properties.svcs).includes(',' + hl.svc + ',') : false) : hl.sts.map(String).includes(String(f.properties.id)));
+		const wide: [maplibregl.PointLike, maplibregl.PointLike] = [[p.x - HL_REACH, p.y - HL_REACH], [p.x + HL_REACH, p.y + HL_REACH]];
+		const mine = hl ? map.queryRenderedFeatures(wide, { layers: ['st', 'rr-st'] }).filter((f) => ofLine(f) && near(f) <= HL_REACH) : [];
+		const station = (mine.length ? mine : map.queryRenderedFeatures(box, { layers: ['st', 'rr-st'] })).sort((a, b) => near(a) - near(b))[0];
 
 		if (station?.layer.id === 'st') {
 			// SAFETY: stationGeoJSON sets `id` to the numeric station id.
@@ -400,12 +415,11 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			return { kind: 'rst' as const, id: station.properties.id as string };
 		}
 
-		const sg = map.queryRenderedFeatures(p, { layers: ['seg-hit'] })[0];
+		// every service drawn here: a trunk's services share its one line
+		// SAFETY: lineGeoJSON sets `id` to the string segment id.
+		const sgs = [...new Set(map.queryRenderedFeatures(p, { layers: ['seg-hit'] }).map((f) => f.properties.id as string))];
 
-		if (sg) {
-			// SAFETY: lineGeoJSON sets `id` to the string segment id.
-			return { kind: 'seg' as const, id: sg.properties.id as string };
-		}
+		if (sgs.length) return { kind: 'seg' as const, id: sgs[0], all: sgs };
 
 		const rsg = map.queryRenderedFeatures(p, { layers: ['rr-hit'] })[0];
 
@@ -496,8 +510,22 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 
 		for (const layer of ['link', 'link-edge']) map.setPaintProperty(layer, 'line-opacity', hl ? DIM : 1);
 
+		// Labels: a highlighted line's own stations only, from further out; otherwise
+		// the usual ones. (Only drawn with a tile key, which brings the glyphs.)
+		if (map.getLayer('st-label')) {
+			const mineSt: maplibregl.FilterSpecification = hl?.svc ? ['in', ',' + hl.svc + ',', ['get', 'svcs']] : ['boolean', !hl];
+			map.setFilter('st-label', mineSt);
+			map.setLayoutProperty('st-label', 'text-field', ['get', hl ? 'nm' : 'name']);
+			map.setLayerZoomRange('st-label', hl ? 11 : 13, 24);
+		}
+
+		if (map.getLayer('rr-st-label')) {
+			map.setFilter('rr-st-label', hl && !hl.svc ? ['in', ['get', 'id'], ['literal', hl.sts.map(String)]] : ['boolean', !hl]);
+			map.setLayerZoomRange('rr-st-label', hl ? 10 : 12, 24);
+		}
+
 		// the ridden overlays: a ridden stretch of another line dims with the rest
-		for (const layer of ['rr-on', 'rr-ferry-on']) map.setPaintProperty(layer, 'line-opacity', hl ? ['case', on, ['case', lit, 1, DIM], 0] : ['case', on, 1, 0]);
+		for (const layer of ['rr-on', 'rr-ferry-on', 'seg-on']) map.setPaintProperty(layer, 'line-opacity', hl ? ['case', on, ['case', lit, 1, DIM], 0] : ['case', on, 1, 0]);
 
 		if (!hl) return;
 

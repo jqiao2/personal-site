@@ -130,7 +130,10 @@ function curves(pts, acc, gap) {
 // and the B/D crossed the A/C at 59 St.
 // `orders` overrides `order` for one bundle, keyed by its services sorted and
 // comma-joined ("B,D,F,M"), where the global order would cross a line over.
-export function sectionLines(lines, order, { ease: easeLen = STATION_EASE, smooth = false, axis = null, curveGap = CURVE_GAP, orders = {}, sameTrack = 15, merge = 30 } = {}) {
+// `group` maps a service to the group it is drawn with: services of one group
+// in a bundle take one slot, on one centerline, drawn as one line (the subway
+// groups by color, so the A/C/E down 8 Av are one blue line).
+export function sectionLines(lines, order, { ease: easeLen = STATION_EASE, smooth = false, axis = null, curveGap = CURVE_GAP, orders = {}, sameTrack = 15, merge = 30, group = (svc) => svc } = {}) {
   SAME_TRACK = sameTrack;
   MERGE = merge;
 
@@ -532,8 +535,9 @@ export function sectionLines(lines, order, { ease: easeLen = STATION_EASE, smoot
 
   // each straight's slot, read against the line's own stored direction
   for (const { l, s } of all) {
-    const o = orders[s.key] ?? order, set = [...s.shares].sort((x, y) => o.indexOf(x) - o.indexOf(y));
-    const slot = set.indexOf(l.sg.svc) - (set.length - 1) / 2, r = find(s.i);
+    // services of one group (opts.group: the subway's A/C/E, by color) share a slot
+    const o = orders[s.key] ?? order, set = [...new Set([...s.shares].sort((x, y) => o.indexOf(x) - o.indexOf(y)).map(group))];
+    const slot = set.indexOf(group(l.sg.svc)) - (set.length - 1) / 2, r = find(s.i);
     const t = mid(l, s);
 
     s.off = (axis ? (t[0] * axis[0] + t[1] * axis[1] >= 0 ? 1 : -1) : (vote.get(r) >= 0 ? 1 : -1) * par[s.i]) * slot;
