@@ -93,7 +93,7 @@ export function routeStrip(edges: StripEdge[]): Strip {
 // drop; one between columns is an elbow: it runs down a column and turns into
 // the other on a rounded corner, never a diagonal. The run goes down the
 // branch's own column when that is clear, else down the other end's, else down
-// a spare column beside the strip, so it never passes through a station or
+// the nearest clear column beyond both, so it never passes through a station or
 // along another run it does not share a station with.
 export type StripPaths = { d: string[]; cols: number };
 
@@ -139,8 +139,10 @@ export function stripPaths(strip: Strip, dim: { row: number; col: number; left: 
 		const lanes = a === b ? [a] : [Math.max(a, b), Math.min(a, b)];
 		let lane = lanes.find((c) => clear(c, from, to));
 
+		// else the nearest column out past it that is clear for the whole run,
+		// so loops over different stretches share one column
 		if (lane === undefined) {
-			lane = cols;
+			lane = Math.max(a, b) + 1;
 
 			while (!clear(lane, from, to)) lane++;
 			cols = Math.max(cols, lane + 1);

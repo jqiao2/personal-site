@@ -296,7 +296,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				pointer-events: none;
 			}
 			.sm-side {
-				width: 306px;
+				width: 380px;
 				flex: none;
 				background: #20100f;
 				border-left: 1px solid #4a2529;
@@ -421,10 +421,20 @@ import SiteHeader from '../components/SiteHeader.astro';
 				padding: 0 4px;
 				font-size: 7.5px;
 			}
+			/* out of room, the transfers give way and the name keeps its space */
 			.sm-strip-name {
+				flex: none;
+				max-width: 100%;
 				overflow: hidden;
 				text-overflow: ellipsis;
 				margin-right: 4px;
+			}
+			.sm-strip-x {
+				display: flex;
+				gap: 6px;
+				flex: 0 1 auto;
+				min-width: 0;
+				overflow: hidden;
 			}
 			.sm-title {
 				font-family: var(--font-newsreader);
@@ -918,7 +928,10 @@ import SiteHeader from '../components/SiteHeader.astro';
 					b.style.paddingLeft = w + 'px';
 
 					if (ends.has(r.id)) b.classList.add('picked');
-					b.append(Object.assign(document.createElement('span'), { className: 'sm-strip-name', textContent: stationName[r.id] }), ...transfers(r.id));
+					b.append(Object.assign(document.createElement('span'), { className: 'sm-strip-name', textContent: stationName[r.id] }));
+					const tx = Object.assign(document.createElement('span'), { className: 'sm-strip-x' });
+					tx.append(...transfers(r.id));
+					b.append(tx);
 					b.addEventListener('click', () => pickStation(r.id));
 
 					return b;
