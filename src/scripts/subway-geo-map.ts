@@ -403,7 +403,9 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		const ofLine = (f: maplibregl.MapGeoJSONFeature) => !!hl && (f.layer.id === 'st' ? (hl.svc ? String(f.properties.svcs).includes(',' + hl.svc + ',') : false) : hl.sts.map(String).includes(String(f.properties.id)));
 		const wide: [maplibregl.PointLike, maplibregl.PointLike] = [[p.x - HL_REACH, p.y - HL_REACH], [p.x + HL_REACH, p.y + HL_REACH]];
 		const mine = hl ? map.queryRenderedFeatures(wide, { layers: ['st', 'rr-st'] }).filter((f) => ofLine(f) && near(f) <= HL_REACH) : [];
-		const station = (mine.length ? mine : map.queryRenderedFeatures(box, { layers: ['st', 'rr-st'] })).sort((a, b) => near(a) - near(b))[0];
+		// zoomed out past ST_MIN only the highlighted line's stations are drawn, so only they can be hit
+		const shown = (f: maplibregl.MapGeoJSONFeature) => map.getZoom() >= ST_MIN || ofLine(f);
+		const station = (mine.length ? mine : map.queryRenderedFeatures(box, { layers: ['st', 'rr-st'] }).filter(shown)).sort((a, b) => near(a) - near(b))[0];
 
 		if (station?.layer.id === 'st') {
 			// SAFETY: stationGeoJSON sets `id` to the numeric station id.
@@ -494,7 +496,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 
 	// what dims while a line is picked, and how: [layer, paint property]
 	const DIMMED: [string, string][] = [
-		['seg', 'line-opacity'], ['rr', 'line-opacity'], ['rr-ferry', 'line-opacity'], ['rr-st', 'circle-opacity'], ['rr-st', 'circle-stroke-opacity'],
+		['seg', 'line-opacity'], ['rr', 'line-opacity'], ['rr-ferry', 'line-opacity'],
 	];
 
 	function paintHl() {
@@ -503,25 +505,33 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			map.setPaintProperty(layer, prop as 'line-opacity', hl ? ['case', lit, 1, DIM] : 1);
 		}
 
+		// A highlighted line's stations show at every zoom; the rest only from ST_MIN in,
+		// as usual.
+		for (const layer of ['st', 'rr-st']) map.setLayerZoomRange(layer, hl ? 0 : ST_MIN, 24);
+
+		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('rr-st', prop, hl ? ['step', ['zoom'], ['case', lit, 1, 0], ST_MIN, ['case', lit, 1, DIM]] : 1);
+
 		// a subway line lights its own platforms only; a complex's walkways dim
 		const mine: maplibregl.ExpressionSpecification | number = hl?.svc ? ['case', ['in', ',' + hl.svc + ',', ['get', 'svcs']], 1, DIM] : hl ? DIM : 1;
+		const mineOut: maplibregl.ExpressionSpecification | number = hl?.svc ? ['step', ['zoom'], ['case', ['in', ',' + hl.svc + ',', ['get', 'svcs']], 1, 0], ST_MIN, mine] : hl ? ['step', ['zoom'], 0, ST_MIN, mine] : mine;
 
-		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('st', prop, mine);
+		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('st', prop, mineOut);
 
 		for (const layer of ['link', 'link-edge']) map.setPaintProperty(layer, 'line-opacity', hl ? DIM : 1);
 
 		// Labels: a highlighted line's own stations only, from further out; otherwise
-		// the usual ones. (Only drawn with a tile key, which brings the glyphs.)
+		// the usual ones. A highlighted line's labels show at every zoom, crowded ones
+		// dropped by the usual collision. (Only drawn with a tile key, which brings the glyphs.)
 		if (map.getLayer('st-label')) {
 			const mineSt: maplibregl.FilterSpecification = hl?.svc ? ['in', ',' + hl.svc + ',', ['get', 'svcs']] : ['boolean', !hl];
 			map.setFilter('st-label', mineSt);
 			map.setLayoutProperty('st-label', 'text-field', ['get', hl ? 'nm' : 'name']);
-			map.setLayerZoomRange('st-label', hl ? 11 : 13, 24);
+			map.setLayerZoomRange('st-label', hl ? 0 : 13, 24);
 		}
 
 		if (map.getLayer('rr-st-label')) {
 			map.setFilter('rr-st-label', hl && !hl.svc ? ['in', ['get', 'id'], ['literal', hl.sts.map(String)]] : ['boolean', !hl]);
-			map.setLayerZoomRange('rr-st-label', hl ? 10 : 12, 24);
+			map.setLayerZoomRange('rr-st-label', hl ? 0 : 12, 24);
 		}
 
 		// the ridden overlays: a ridden stretch of another line dims with the rest
