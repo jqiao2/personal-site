@@ -835,6 +835,10 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const ROW = 26, COL = 14;
 
+			// commuter rail diagrams hang from their Manhattan and Hoboken terminals as a
+			// tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
+			const TERMINALS = ['li:237', 'mn:1', 'nj:63'];
+
 			// the lit line as strip edges, each with its miles and whether it is ridden
 			/** The lit line's track for its strip: each stretch with its miles and whether it is ridden. */
 			type LitTrack = { edges: (StripEdge & { mi: number; on: boolean })[]; color: string };
@@ -848,11 +852,12 @@ import SiteHeader from '../components/SiteHeader.astro';
 					return { color: sv.color, edges: SEGMENTS.filter((sg) => sg.svc === key).map((sg) => ({ a: String(sg.a), b: String(sg.b), seg: sg.id, mi: MILES[sg.id] ?? 0, on: !!marks.seg[sg.id] })) };
 				}
 
-				// a railroad's shared stretch once, at its first line's segment
+				// a railroad's shared stretch once, at its first line's segment, weighed by
+				// how many lines share it
 				const ids = key.startsWith('rl:') ? lineRoute(key.slice(3)).segs : [...new Set(RR_SEGS.filter((sg) => rrLine[sg.l].railroad === key.slice(3)).map((sg) => trunkOf(sg.id)[0]))];
 				const color = key.startsWith('rl:') ? rrLine[key.slice(3)].color : RR_LINES.find((l) => l.railroad === key.slice(3))!.color;
 
-				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, mi: rrSeg[id].mi, on: trunkRidden(id) })) };
+				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, w: trunkOf(id).length, mi: rrSeg[id].mi, on: trunkRidden(id) })) };
 			}
 
 			// the other lines at a station, as bullets: a subway complex's services, or a
@@ -901,7 +906,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				);
 
 				// the strip: track first (unridden faded, ridden over it), then the rings
-				const strip = routeStrip(edges), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
+				const strip = routeStrip(edges, key.startsWith('rr:') || key.startsWith('rl:') ? TERMINALS : []), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
 				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
 				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
 				const on = new Map(edges.map((e) => [e.seg, e.on]));

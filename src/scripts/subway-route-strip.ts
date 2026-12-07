@@ -7,18 +7,23 @@
 // branches a column further again. A branch leaving the upper half of a run is
 // listed above its junction, far end first, so it flows down into it (the 5's
 // Dyre Av branch into Bronx Park East); one leaving the lower half is listed
-// after the junction, flowing out of it.
+// after the junction, flowing out of it. Given terminals to root it at, the
+// strip is a tree instead, terminals on top and every branch below its junction.
 
-export type StripEdge = { a: string; b: string; seg: string };
+// w: how many lines run over it (default 1); parallel edges add up
+export type StripEdge = { a: string; b: string; seg: string; w?: number };
 
 export type StripRow = { id: string; col: number };
 
 export type Strip = { rows: StripRow[]; edges: { from: number; to: number; seg: string }[] };
 
-export function routeStrip(edges: StripEdge[]): Strip {
-	const adj = new Map<string, string[]>();
+export function routeStrip(edges: StripEdge[], roots: string[] = []): Strip {
+	const adj = new Map<string, string[]>(), weight = new Map<string, number>();
+	const pair = (u: string, v: string) => (u < v ? u + '|' + v : v + '|' + u);
 
 	for (const e of edges) {
+		weight.set(pair(e.a, e.b), (weight.get(pair(e.a, e.b)) ?? 0) + (e.w ?? 1));
+
 		for (const [u, v] of [[e.a, e.b], [e.b, e.a]]) {
 			const n = adj.get(u) ?? [];
 			n.push(v);
@@ -76,6 +81,64 @@ export function routeStrip(edges: StripEdge[]): Strip {
 	}
 
 	const rows: StripRow[] = [];
+
+	// a piece with terminals in it hangs from them as a tree: the terminals on
+	// top, then the track the most lines share, so the trunk is the tree's spine
+	// and a one-line connector never stands in for it (fewest stops from a
+	// terminal breaks ties). At each junction the shorter branches come first, a
+	// column over, and the longest carries on down the junction's own column. Track
+	// closing a loop is left to stripPaths to route around.
+	const tops = roots.filter((r) => adj.has(r));
+	const kids = new Map<string, string[]>(), depth = new Map(tops.map((r) => [r, 0]));
+
+	for (const r of tops) used.add(r);
+
+	for (;;) {
+		let best: [string, string] | null = null, bw = -1, bd = Infinity;
+
+		for (const u of depth.keys()) {
+			for (const v of adj.get(u) ?? []) {
+				const w = weight.get(pair(u, v))!, d = depth.get(u)!;
+
+				if (used.has(v) || w < bw || (w === bw && d >= bd)) continue;
+				[best, bw, bd] = [[u, v], w, d];
+			}
+		}
+
+		if (!best) break;
+		const [u, v] = best;
+		used.add(v);
+		depth.set(v, bd + 1);
+		kids.set(u, [...(kids.get(u) ?? []), v]);
+	}
+
+	const height = new Map<string, number>();
+
+	const tall = (u: string): number => {
+		if (!height.has(u)) height.set(u, 1 + Math.max(0, ...(kids.get(u) ?? []).map(tall)));
+
+		return height.get(u)!;
+	};
+
+	const below = (u: string, col: number) => {
+		const ks = (kids.get(u) ?? []).toSorted((p, q) => tall(p) - tall(q));
+
+		ks.forEach((k, i) => hang(k, i === ks.length - 1 ? col : col + 1));
+	};
+
+	const hang = (u: string, col: number) => {
+		rows.push({ id: u, col });
+		below(u, col);
+	};
+
+	// the first terminal heads the strip, the others just under it a column over
+	// (Grand Central beside Penn), each joining the tree further down
+	if (tops.length) {
+		rows.push({ id: tops[0], col: 0 });
+
+		for (const r of tops.slice(1)) hang(r, 1);
+		below(tops[0], 0);
+	}
 
 	// one run per connected piece (a line with a gap draws as two)
 	for (const start of adj.keys()) {
