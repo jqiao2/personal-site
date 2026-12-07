@@ -28,6 +28,7 @@
 // draws the route, on a bare alpine ground, with a note explaining why there
 // are no streets or terrain under it — never a blank box.
 import { ACTIVITY_MAP_TOKENS } from '../lib/activity-map';
+import { sportMeta } from '../lib/sports';
 
 interface Props {
 	title: string;
@@ -53,13 +54,13 @@ const config = {
 
 <div class="am">
 	<div class="am__canvas">
-		<div class="am__gl" data-activity-map role="img" aria-label={`Route map for the ${sport.replace(/_/g, ' ')} — ${title}`}></div>
+		<div class="am__gl" data-activity-map role="img" aria-label={`Route map for the ${sportMeta(sport).label.toLowerCase()} — ${title}`}></div>
 
 		{
 			!hasKey && (
 				<p class="am__note">
-					The basemap needs <code>PUBLIC_MAPTILER_KEY</code> set. The route is still
-					drawn. Only the terrain and streets under it are missing.
+					The basemap is unavailable. The route is still drawn, without the
+					terrain and streets under it.
 				</p>
 			)
 		}
@@ -321,10 +322,6 @@ const config = {
 		border: 1px solid #c9d4dc;
 		border-radius: 8px;
 		padding: 14px 16px;
-	}
-	.am__note code {
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 12px;
 	}
 
 	.am__legend {

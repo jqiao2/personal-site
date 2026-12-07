@@ -94,7 +94,7 @@ const config = JSON.stringify({ bookId, newRead, latestRead, priorReads, attachO
 					aria-expanded="false"
 					aria-controls="br-private"
 				>
-					<span class="privnote__lock" aria-hidden="true">🔒</span>Private note
+					Private note
 				</button>
 				<textarea id="br-private" class="privnote__box" rows="3" hidden></textarea>
 			</div>
@@ -417,15 +417,6 @@ const config = JSON.stringify({ bookId, newRead, latestRead, priorReads, attachO
 		color: #cdbb98;
 		border-color: #6d5836;
 		outline: none;
-	}
-	.privnote__lock {
-		font-size: 11px;
-		filter: grayscale(1);
-		opacity: 0.75;
-	}
-	.privnote__toggle[aria-expanded='true'] .privnote__lock {
-		filter: none;
-		opacity: 1;
 	}
 	.privnote__box {
 		margin-top: 8px;

@@ -49,7 +49,7 @@ const arrangeable = isOwner && !smart && sort === '';
 
 			<header class="topbar">
 				<BackLink href="/films/lists" label="Lists" theme="film" />
-				<span class="topbar__tag">{smart ? 'Smart list' : 'List'}</span>
+				{smart && <span class="topbar__tag">Smart list</span>}
 			</header>
 
 			<div class="titleblock">

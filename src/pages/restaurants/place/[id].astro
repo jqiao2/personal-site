@@ -117,7 +117,6 @@ const UNCONFIRMED = `Nobody confirmed this. “${place.city}” was assumed when
 	<div class="rl-page rl-page--flush">
 		<div class="rl-topbar">
 			<BackLink href="/restaurants/places" label="Restaurants" theme="restaurant" />
-			<span class="rl-tag">Restaurants</span>
 		</div>
 
 		<div class="rl-split place">
@@ -180,7 +179,7 @@ const UNCONFIRMED = `Nobody confirmed this. “${place.city}” was assumed when
 							<div class="invite__evidence">{evidence}</div>
 							<p class="invite__body">
 								{where === 'unplaced'
-									? 'It does not appear on the map screen. Its city counts toward nothing in the rollup.'
+									? 'It does not appear on the map, and its city is not counted anywhere.'
 									: 'The words are on record. The map still has nothing to draw, because a neighborhood has no door to point at.'}
 							</p>
 							{
@@ -401,7 +400,7 @@ const UNCONFIRMED = `Nobody confirmed this. “${place.city}” was assumed when
 									class="sidecar__off"
 									title={
 										where === 'unplaced'
-											? 'The map screen only draws places with both coordinates.'
+											? 'This place has no point on the map.'
 											: 'Located to a neighborhood, which has no point to draw.'
 									}
 								>
