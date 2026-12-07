@@ -499,6 +499,99 @@ const drawn = new Map(); // trunk key -> the one segment bundled for it
 
 for (const s of segs) if (!drawn.has(trunkOf(s.sg))) drawn.set(trunkOf(s.sg), { sg: { ...s.sg, id: trunkOf(s.sg), svc: ONE_COLOR[railroadOf[s.sg.svc]] ? railroadOf[s.sg.svc] : s.sg.svc }, pts: s.pts });
 
+// Where a one-color railroad's lines run side by side between different
+// stations they are drawn on different OSM ways, metres to tens of metres apart:
+// at Jamaica the main line, the Montauk branch and the Atlantic branch came in as
+// a braid of near-parallel purple strands crossing each other. The bundler only
+// pulls different services together, and a railroad is one service here, so its
+// own strands are laid onto one another first: the stretch most lines share is
+// placed first, and each later one's track within SNAP_SAME m of an earlier
+// one's, running the same way, moves onto it (fully within SNAP_SAME m, letting
+// go by SNAP_FREE m, so a branch peels off smoothly). Stations stay where they are.
+const SNAP_SAME = 45;
+
+const SNAP_FREE = 90;
+
+const SNAP_SMOOTH = 6; // the pull is averaged over this many steps either side
+
+const SNAP_STEP = 10; // track is cut into steps this long first, so a pull bends it rather than kinks it
+
+const SNAP_CELL = 100;
+
+{
+  const members = new Map();
+
+  for (const s of segs) members.set(trunkOf(s.sg), (members.get(trunkOf(s.sg)) ?? 0) + 1);
+  const placed = new Map(); // railroad -> grid of placed track edges
+
+  const cellKey = (x, y) => Math.floor(x / SNAP_CELL) + "," + Math.floor(y / SNAP_CELL);
+
+  for (const [k, t] of [...drawn.entries()].sort((x, y) => members.get(y[0]) - members.get(x[0]))) {
+    const railroad = railroadOf[segs.find((s) => trunkOf(s.sg) === k).sg.svc];
+
+    if (!ONE_COLOR[railroad]) continue;
+
+    if (!placed.has(railroad)) placed.set(railroad, new Map());
+    const grid = placed.get(railroad), pts = [t.pts[0]];
+
+    for (let i = 1; i < t.pts.length; i++) {
+      const [a, b] = [t.pts[i - 1], t.pts[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / SNAP_STEP);
+
+      for (let j = 1; j <= n; j++) pts.push([a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n]);
+    }
+
+    const shift = pts.map((p, i) => {
+      if (i === 0 || i === pts.length - 1) return [0, 0];
+      const a = pts[i - 1], b = pts[i + 1], n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dir = [(b[0] - a[0]) / n, (b[1] - a[1]) / n];
+      let best = null;
+
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const [e0, e1] of grid.get(cellKey(p[0] + dx * SNAP_CELL, p[1] + dy * SNAP_CELL)) ?? []) {
+            const ex = e1[0] - e0[0], ey = e1[1] - e0[1], len = Math.hypot(ex, ey) || 1;
+
+            if (Math.abs((ex * dir[0] + ey * dir[1]) / len) < 0.8) continue;
+            const f = Math.max(0, Math.min(1, ((p[0] - e0[0]) * ex + (p[1] - e0[1]) * ey) / (len * len)));
+            const q = [e0[0] + f * ex, e0[1] + f * ey], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+
+            if (d <= SNAP_FREE && (!best || d < best.d)) best = { q, d };
+          }
+        }
+      }
+
+      if (!best) return [0, 0];
+      const k = Math.min(1, (SNAP_FREE - best.d) / (SNAP_FREE - SNAP_SAME));
+
+      return [k * (best.q[0] - p[0]), k * (best.q[1] - p[1])];
+    });
+
+    // the pull averaged over SNAP_SMOOTH steps either side, so it slides on and off
+    // instead of jumping where the nearest placed track switches
+    t.pts = simplify(
+      pts.map((p, i) => {
+        if (i === 0 || i === pts.length - 1) return p;
+        let x = 0, y = 0, n = 0;
+
+        for (let j = Math.max(0, i - SNAP_SMOOTH); j <= Math.min(pts.length - 1, i + SNAP_SMOOTH); j++) { x += shift[j][0]; y += shift[j][1]; n++; }
+
+        return [p[0] + x / n, p[1] + y / n];
+      }),
+      1,
+    );
+
+    for (let i = 0; i < t.pts.length - 1; i++) {
+      const e = [t.pts[i], t.pts[i + 1]];
+
+      for (let x = Math.floor(Math.min(e[0][0], e[1][0]) / SNAP_CELL); x <= Math.floor(Math.max(e[0][0], e[1][0]) / SNAP_CELL); x++) {
+        for (let y = Math.floor(Math.min(e[0][1], e[1][1]) / SNAP_CELL); y <= Math.floor(Math.max(e[0][1], e[1][1]) / SNAP_CELL); y++) {
+          if (!grid.has(x + "," + y)) grid.set(x + "," + y, []);
+          grid.get(x + "," + y).push(e);
+        }
+      }
+    }
+  }
+}
+
 const order = [...new Set([...LINES.map(([code, railroad]) => (ONE_COLOR[railroad] ? railroad : code)), ...ferryCodes])];
 
 const trunkSections = sectionLines([...drawn.values()], order, { sameTrack: 40, merge: 45 });
