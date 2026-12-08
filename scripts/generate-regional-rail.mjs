@@ -300,6 +300,9 @@ const SMALL = new Set(["of", "on", "at", "the", "and"]);
 function tidy(name) {
   if (name === "MEADOWLANDS RAIL STATION") return "Meadowlands";
 
+  // its two levels are one station (SAME_STATION)
+  if (name.toUpperCase() === "SECAUCUS UPPER LEVEL") return "Secaucus Junction";
+
   if (name !== name.toUpperCase()) return name;
 
   return name.toLowerCase().replace(/[a-z][a-z'.]*/g, (w, i) => (i && SMALL.has(w) ? w : w[0].toUpperCase() + w.slice(1)));
@@ -699,6 +702,8 @@ const SAME_STATION = {
   // the airport trains' platforms at the railroads' stations, a bridge apart
   "jfk:jamaica": "li:102", // AirTrain JFK's Jamaica -> the LIRR's Jamaica
   "ewr:rail-link-station": "nj:37953", // AirTrain Newark's Rail Link Station -> NJ Transit's Newark Airport
+  // and one station's two levels, which NJ Transit's feed keeps apart
+  "nj:38174": "nj:38187", // Secaucus Lower Level (Main, Bergen County, Pascack Valley, Meadowlands) -> Upper Level
 };
 
 const canon = (id) => SAME_STATION[id] ?? id;

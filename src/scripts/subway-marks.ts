@@ -41,8 +41,9 @@ const RETIRED = {
 // Station ids the data folded into another: the same station in two railroads'
 // feeds (generate-regional-rail.mjs, SAME_STATION). NJ Transit's New York Penn
 // Station is the LIRR's Penn Station; the LIRR's Grand Central (Madison) is
-// Metro-North's Grand Central.
-const RETIRED_ST = { 'nj:105': 'li:237', 'li:349': 'mn:1' } satisfies Record<string, string>;
+// Metro-North's Grand Central. Secaucus's lower level is the one Secaucus
+// Junction with its upper.
+const RETIRED_ST = { 'nj:105': 'li:237', 'li:349': 'mn:1', 'nj:38174': 'nj:38187' } satisfies Record<string, string>;
 
 export const isOwner = () => document.cookie.split('; ').includes('owner=1');
 
