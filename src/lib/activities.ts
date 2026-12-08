@@ -168,6 +168,9 @@ export interface ActivityRow {
 	/** Denormalized title of the linked film, captured at link time. Travels with
 	 * movie_tmdb_id. */
 	movie_title: string | null;
+	/** Films watched after the first, in the order the note named them
+	 * (migration 0088). Empty when there are none. */
+	extra_movies: { tmdb_id: number; title: string }[];
 }
 
 /** A row of the `activity_list` view — everything the list/landing pages need
@@ -732,6 +735,7 @@ const PUBLIC_ACTIVITY_COLUMNS = [
 	'ski_segments',
 	'movie_tmdb_id',
 	'movie_title',
+	'extra_movies',
 ].join(', ');
 
 /**
@@ -746,11 +750,13 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 	// later migrations than the rest of the schema, so an environment behind on
 	// any of them gets the activity without them rather than a 404 for every
 	// activity on the site. Each step drops one more, newest first.
-	const noMovie = PUBLIC_ACTIVITY_COLUMNS.replace(', movie_tmdb_id, movie_title', '');
+	const noExtraMovies = PUBLIC_ACTIVITY_COLUMNS.replace(', extra_movies', '');
+	const noMovie = noExtraMovies.replace(', movie_tmdb_id, movie_title', '');
 	const noSki = noMovie.replace(', ski_segments', '');
 
 	const attempts = [
 		PUBLIC_ACTIVITY_COLUMNS,
+		noExtraMovies,
 		noMovie,
 		noSki,
 		noSki.replace(', hide_from_review', ''),
@@ -791,6 +797,7 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 			| 'ski_segments'
 			| 'movie_tmdb_id'
 			| 'movie_title'
+			| 'extra_movies'
 		> & {
 			tags?: string[];
 			private?: boolean;
@@ -798,6 +805,7 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 			ski_segments?: SkiSegmentOverride[] | null;
 			movie_tmdb_id?: number | null;
 			movie_title?: string | null;
+			extra_movies?: { tmdb_id: number; title: string }[] | null;
 		};
 
 		return {
@@ -808,6 +816,7 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 			ski_segments: row.ski_segments ?? null,
 			movie_tmdb_id: row.movie_tmdb_id ?? null,
 			movie_title: row.movie_title ?? null,
+			extra_movies: Array.isArray(row.extra_movies) ? row.extra_movies : [],
 			private_notes: includePrivate ? await getActivityPrivateNotes(id) : null,
 		};
 	}
@@ -1256,6 +1265,8 @@ export interface UpdateActivityInput {
 	movieTmdbId?: number | null;
 	/** Denormalized title stored with movieTmdbId; ignored unless movieTmdbId is set. */
 	movieTitle?: string | null;
+	/** Films after the first (migration 0088); [] clears them. */
+	extraMovies?: { tmdb_id: number; title: string }[];
 }
 
 /**
@@ -1301,6 +1312,10 @@ export async function updateActivity(id: number, input: UpdateActivityInput): Pr
 		patch.movie_tmdb_id = input.movieTmdbId;
 		patch.movie_title = input.movieTmdbId == null ? null : (input.movieTitle?.trim() || null);
 	}
+
+	// Null rather than [] when empty, and only written when the caller says so,
+	// so a save on a database without 0088 still goes through.
+	if (input.extraMovies !== undefined) patch.extra_movies = input.extraMovies.length ? input.extraMovies : null;
 
 	const current = await getActivity(id);
 
