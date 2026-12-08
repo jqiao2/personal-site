@@ -7,8 +7,8 @@
 // restaurants, activities) into one tab, and the tab itself points at the
 // month-in-review page that draws all four on one calendar. That page is
 // owner-only, so a visitor's Journal tab opens the menu and links nowhere. The
-// individual logs hang off it as children. Subway is no longer a tab — it lives on the
-// projects page now, as the interactive thing it is.
+// individual logs hang off it as children. Subway and Recipes aren't tabs — they
+// live on the projects page, and the Projects tab lights up for them.
 
 import type { HeaderTheme } from './header-theme';
 
@@ -23,6 +23,9 @@ const PRIMARY: readonly NavLink[] = [
 	{ href: '/about', label: 'About' },
 	{ href: '/projects', label: 'Projects' },
 ];
+
+/** Pages listed on /projects that live outside it; the Projects tab covers them. */
+const PROJECT_PAGES = ['/subway', '/recipes'];
 
 /** The four logs, collapsed under Journal. */
 export const LOG_SECTIONS: readonly NavLink[] = [
@@ -47,7 +50,7 @@ export interface NavItem extends NavLink {
  * The nav with the entry matching `current` flagged. `current` is a pathname;
  * a section link counts as active for everything beneath it, while `/` only
  * matches itself. Journal lights up for the month page and for any of the four
- * logs; Projects also lights up for the subway map, which now lives there.
+ * logs; Projects also lights up for the subway map and recipes, which live there.
  */
 export function siteNav(current?: string): NavItem[] {
 	const children = LOG_SECTIONS.map((link) => ({ ...link, active: isActive(link.href, current) }));
@@ -55,7 +58,9 @@ export function siteNav(current?: string): NavItem[] {
 	return [
 		...PRIMARY.map((link) => ({
 			...link,
-			active: isActive(link.href, current) || (link.href === '/projects' && isActive('/subway', current)),
+			active:
+				isActive(link.href, current) ||
+				(link.href === '/projects' && PROJECT_PAGES.some((href) => isActive(href, current))),
 		})),
 		{
 			href: JOURNAL_HREF,
@@ -63,7 +68,6 @@ export function siteNav(current?: string): NavItem[] {
 			active: isActive(JOURNAL_HREF, current) || children.some((c) => c.active),
 			children,
 		},
-		{ href: '/recipes', label: 'Recipes', active: isActive('/recipes', current), ownerOnly: true },
 	];
 }
 
