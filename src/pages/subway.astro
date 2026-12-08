@@ -769,7 +769,9 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			function showRrTip(id: string, e: { clientX: number; clientY: number }) {
 				const sg = rrSeg[id];
-				placeTip([...linesOver(id).map(makePill), rrSt[sg.a].name + ' ↔ ' + rrSt[sg.b].name + (trunkRidden(id) ? ' · ridden' : '')], e);
+				// a one-way stretch (AirTrain JFK's terminal loop) names the way it runs
+				const ends = sg.d === -1 ? rrSt[sg.b].name + ' → ' + rrSt[sg.a].name : rrSt[sg.a].name + (sg.d === 1 ? ' → ' : ' ↔ ') + rrSt[sg.b].name;
+				placeTip([...linesOver(id).map(makePill), ends + (trunkRidden(id) ? ' · ridden' : '')], e);
 			}
 
 			function showRrStTip(id: string, e: { clientX: number; clientY: number }) {
