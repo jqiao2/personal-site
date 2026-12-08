@@ -373,7 +373,7 @@ const sorts: { key: PlaceSort; label: string }[] = [
 
 		{
 			isMap ? (
-				<RestaurantMap points={mapPoints} caption={countLine} />
+				<RestaurantMap points={mapPoints} caption={countLine} ink="rating" />
 			) : filtered.length === 0 ? (
 				<p class="rl-empty empty">
 					Nothing matches that combination. <a href="/restaurants/places">Clear the filters</a> to
