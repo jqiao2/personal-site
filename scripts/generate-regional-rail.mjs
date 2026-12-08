@@ -1,5 +1,6 @@
-// The commuter, PATH and ferry lines on /subway's map: PATH, NJ Transit rail,
-// Metro-North, the LIRR, NYC Ferry and the Staten Island Ferry, logged like the
+// The commuter, PATH, airport train and ferry lines on /subway's map: PATH, NJ
+// Transit rail, Metro-North, the LIRR, AirTrain JFK, AirTrain Newark, NYC Ferry
+// and the Staten Island Ferry, logged like the
 // subway (ferries: see 3b below). Each line is cut into
 // station-to-station segments (id "<line>|<station>|<station>"), so a ride is
 // marked per line, the way the subway's are per service.
@@ -78,6 +79,13 @@ const LINES = [
   // Its track is the infrastructure relations: Main Line, the Penn Station and
   // Grand Central branches, the Atlantic Branch and the Long Island City Branch.
   ["CTZ", "LIRR", "City Terminal Zone", "#4d5357", [3898476, 15961261, 15399801, 3917581, 15961260], ["City Terminal Zone"]],
+  // The airport trains publish no GTFS: their stations are the stops their own
+  // OSM relations list (OSM_STOPS below). AirTrain JFK's three routes in the
+  // colors of its own map; AirTrain Newark is one shuttle, both ways.
+  ["JAM", "AirTrain JFK", "Jamaica", "#ea432c", [7895554], []],
+  ["HB", "AirTrain JFK", "Howard Beach", "#14af57", [7895590], []],
+  ["TRM", "AirTrain JFK", "All Terminals", "#ffc200", [7895591], []],
+  ["EWR", "AirTrain Newark", "AirTrain Newark", "#0072ce", [7638916, 7638917], []],
 ];
 
 const CACHE = process.env.OSM_CACHE;
@@ -167,6 +175,46 @@ for (const [railroad, url] of Object.entries(FEEDS)) {
   fs.rmSync(dir, { recursive: true });
 }
 
+// The airport trains' stations: the stop nodes their route relations list, one
+// station per name (each track has its own stop node), at their middle. Named
+// stops only: AirTrain Newark's unnamed stop is its employees-only station.
+const OSM_STOPS = ["AirTrain JFK", "AirTrain Newark"];
+
+const STOP_NAME = { "AirTrain Rail Link": "Rail Link Station", "Terminals 5 6": "Terminals 5 & 6", "Parking 5 6 Zone B": "Parking Zone B" };
+
+for (const railroad of OSM_STOPS) {
+  const at = new Map(), served = new Map(); // name -> [x, y][]; code -> names
+
+  for (const [code, rr, , , ids] of LINES) {
+    if (rr !== railroad) continue;
+    served.set(code, new Set());
+
+    for (const id of ids) {
+      const { elements } = await relation(id), node = new Map(elements.filter((e) => e.type === "node").map((e) => [e.id, e]));
+
+      for (const m of elements.find((e) => e.type === "relation" && e.id === id).members) {
+        const n = m.type === "node" && m.role.startsWith("stop") ? node.get(m.ref) : null, name = n ? (STOP_NAME[n.tags?.name] ?? n.tags?.name) : null;
+
+        if (!name) continue;
+
+        if (!at.has(name)) at.set(name, []);
+        at.get(name).push([X(n.lon), Y(n.lat)]);
+        served.get(code).add(name);
+      }
+    }
+  }
+
+  // the station's id is its name, lowercased and hyphenated: "jfk:terminal-1"
+  const slug = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  const mid = (ps) => [ps.reduce((t, q) => t + q[0], 0) / ps.length, ps.reduce((t, q) => t + q[1], 0) / ps.length];
+
+  feeds[railroad] = {
+    stations: new Map([...at].map(([name, ps]) => [slug(name), { id: slug(name), name, p: mid(ps) }])),
+    served: new Map([...served].map(([code, names]) => [code, new Set([...names].map(slug))])),
+  };
+}
+
 // Stops riders can't use: the LIRR's Hillside Facility is a yard stop, its
 // timetable "employees only".
 const CLOSED = new Set(["Hillside Facility"]);
@@ -220,7 +268,7 @@ for (const [code, railroad, name, color, ids, gtfsRoutes] of LINES) {
     }
   }
 
-  lines.push({ code, railroad, name, color, adj, stops: stationsServed(railroad, gtfsRoutes) });
+  lines.push({ code, railroad, name, color, adj, stops: stationsServed(railroad, OSM_STOPS.includes(railroad) ? [code] : gtfsRoutes) });
 
   if (process.env.DEBUG) console.error(code, "rail nodes", adj.size, "gtfs stations", lines.at(-1).stops.length);
 }
@@ -228,7 +276,7 @@ for (const [code, railroad, name, color, ids, gtfsRoutes] of LINES) {
 // ---- 2. stations: GTFS's, one per station, id "<railroad>:<stop id>" ----
 const stations = new Map(); // id -> { id, name, p }
 
-const RR_KEY = { PATH: "p", "NJ Transit": "nj", "Metro-North": "mn", LIRR: "li" };
+const RR_KEY = { PATH: "p", "NJ Transit": "nj", "Metro-North": "mn", LIRR: "li", "AirTrain JFK": "jfk", "AirTrain Newark": "ewr" };
 
 // Stations whose GTFS point sits further than 300 m from their own tracks: the
 // LIRR's Penn Station (342 m) and Jamaica (336 m). Cut off, every branch stopped
@@ -637,6 +685,9 @@ const MI = 1609.344;
 const SAME_STATION = {
   "nj:105": "li:237", // NJ Transit's New York Penn Station -> the LIRR's Penn Station
   "li:349": "mn:1", // the LIRR's Grand Central (Madison, under the terminal) -> Metro-North's Grand Central
+  // the airport trains' platforms at the railroads' stations, a bridge apart
+  "jfk:jamaica": "li:102", // AirTrain JFK's Jamaica -> the LIRR's Jamaica
+  "ewr:rail-link-station": "nj:37953", // AirTrain Newark's Rail Link Station -> NJ Transit's Newark Airport
 };
 
 const canon = (id) => SAME_STATION[id] ?? id;
@@ -663,7 +714,7 @@ const out = {
 fs.writeFileSync(
   OUT,
   "// AUTO-GENERATED by scripts/generate-regional-rail.mjs from OpenStreetMap route relations\n" +
-    "// (© OpenStreetMap contributors, ODbL). LINES: PATH, NJ Transit, Metro-North and LIRR lines.\n" +
+    "// (© OpenStreetMap contributors, ODbL). LINES: PATH, NJ Transit, Metro-North, LIRR, AirTrain and ferry lines.\n" +
     "// STATIONS: one per station. SEGS: station-to-station track per line, `mi` its length,\n" +
     "// `p` its pieces, each `c` ([lon, lat][]) with `o`, its slot among the lines sharing it.\n" +
     "\n" +

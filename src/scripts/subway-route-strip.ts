@@ -145,7 +145,19 @@ export function routeStrip(edges: StripEdge[], roots: string[] = [], pos?: (id: 
 	// one run per connected piece (a line with a gap draws as two)
 	for (const start of adj.keys()) {
 		if (used.has(start)) continue;
-		const end = farthest(start).at(-1)!, main = farthest(end);
+		const end = farthest(start).at(-1)!;
+		let main = farthest(end);
+
+		// a run that ends on a loop goes on round it (AirTrain JFK's terminals), so
+		// the loop reads in order and only the track closing it takes a column
+		for (let side = 0; side < 2; side++) {
+			for (const id of main) used.add(id);
+			const next = (adj.get(main.at(-1)!) ?? []).find((v) => !used.has(v));
+			const more = next ? farthest(next) : [];
+
+			for (const id of main) used.delete(id);
+			main = [...main, ...more].reverse();
+		}
 
 		if (pos) {
 			const [e0, n0] = pos(main[0]), [e1, n1] = pos(main.at(-1)!);
