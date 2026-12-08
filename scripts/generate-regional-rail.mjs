@@ -310,6 +310,12 @@ function tidy(name) {
 
 const pathLen = (pts) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
 
+// Hops along track no passenger train runs, which a line's relation takes in:
+// Long Island City - Penn Station through Sunnyside Yard, and Jamaica -
+// Hunterspoint Avenue on the freight-only lower Montauk. Hunterspoint trains
+// run by Woodside, which lineRoute fills in.
+const NO_SERVICE = new Set(["li:118|li:237", "li:102|li:90"]);
+
 // ---- 3. segments: from each station, the track to the next station each way ----
 const segs = [], problems = [];
 
@@ -418,6 +424,7 @@ for (const ln of lines) {
   const kept = [];
 
   for (const hop of found.values()) {
+    if (NO_SERVICE.has([hop.a.id, hop.b.id].sort().join("|"))) continue;
     const { a, b } = hop, full = between(a, b), { len, pts } = full && full.len < hop.len + 400 ? full : hop;
     const direct = Math.hypot(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]);
 

@@ -841,6 +841,9 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// a tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
 			const TERMINALS = ['li:237', 'mn:1', 'nj:63'];
 
+			// so does a LIRR line's: every branch runs east from Penn and Grand Central,
+			// and its Atlantic Terminal and Hunterspoint Avenue stubs hang below the
+			// junctions they leave from, never above a terminus
 			// any other diagram runs north to south, or west to east for a line that runs
 			// more that way: regional stations by their coordinates, subway ones by the
 			// schematic's (y grows southward), which keeps the compass
@@ -915,7 +918,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				);
 
 				// the strip: track first (unridden faded, ridden over it), then the rings
-				const strip = routeStrip(edges, key.startsWith('rr:') ? TERMINALS : [], stripPos), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
+				const strip = routeStrip(edges, key.startsWith('rr:') || (key.startsWith('rl:') && rrLine[key.slice(3)].railroad === 'LIRR') ? TERMINALS : [], stripPos), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
 				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
 				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
 				const on = new Map(edges.map((e) => [e.seg, e.on]));

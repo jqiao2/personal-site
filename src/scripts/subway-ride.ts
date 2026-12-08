@@ -185,21 +185,12 @@ function link(g: Map<string, Edge[]>, from: Set<string>, to: Set<string>) {
 	}
 }
 
-const routes = new Map<string, { segs: string[]; sts: string[] }>();
+const byId = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
 
-/** A regional line's route: its segments, holes filled, and the stations on it. */
-export function lineRoute(id: string) {
-	const hit = routes.get(id);
-
-	if (hit) return hit;
-	const line = rrLine[id], g = graphs.get('rr:' + line.railroad)!;
-	let own = RR_SEGS.filter((sg) => sg.l === id);
-
-	// every branch's timetable through Jamaica serves all three terminals, even one
-	// whose own track already reaches Penn (the Ronkonkoma Branch's)
-	if (line.railroad === 'LIRR' && id !== CITY && own.some((sg) => sg.a === JAMAICA || sg.b === JAMAICA)) own = [...own, ...RR_SEGS.filter((sg) => sg.l === CITY)];
-
-	const segs = new Set(own.map((sg) => sg.id)), byId = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, sg]));
+/** A line's segments with the holes between its pieces filled by its railroad's track. */
+function filled(railroad: string, own: typeof RR_SEGS) {
+	const g = graphs.get('rr:' + railroad)!;
+	const segs = new Set(own.map((sg) => sg.id));
 
 	// pieces of the line: stations joined by its segments
 	const parent = new Map<string, string>();
@@ -233,14 +224,34 @@ export function lineRoute(id: string) {
 	while (rest.length) {
 		const p = link(g, reached, new Set(rest.flatMap((r) => [...r])));
 
-		// a hole longer than this is two services, not a gap in one (Montclair-Boonton's)
-		if (!p || p.mi > 15) break;
+		// a hole longer than this is two services, not a gap in one (Montclair-Boonton's);
+		// a LIRR branch's never is: its timetable runs through to the city (the
+		// Montauk Branch's own track starts at Babylon, 23 miles out)
+		if (!p || (p.mi > 15 && railroad !== 'LIRR')) break;
 		const end = byId[p.segs[0]], at = rest.findIndex((r) => r.has(end.a) || r.has(end.b));
 
 		for (const s of p.segs) { segs.add(s); reached.add(byId[s].a); reached.add(byId[s].b); }
 
 		for (const s of rest.splice(at, 1)[0]) reached.add(s);
 	}
+
+	return segs;
+}
+
+const routes = new Map<string, { segs: string[]; sts: string[] }>();
+
+/** A regional line's route: its segments, holes filled, and the stations on it. */
+export function lineRoute(id: string) {
+	const hit = routes.get(id);
+
+	if (hit) return hit;
+	const line = rrLine[id], own = RR_SEGS.filter((sg) => sg.l === id);
+	let segs = filled(line.railroad, own);
+
+	// every branch's timetable through Jamaica serves all three terminals, even one
+	// whose own track already reaches Penn (the Ronkonkoma Branch's) or only reaches
+	// Jamaica once its holes are filled (the Montauk Branch's)
+	if (line.railroad === 'LIRR' && id !== CITY && [...segs].some((s) => byId[s].a === JAMAICA || byId[s].b === JAMAICA)) segs = filled(line.railroad, [...own, ...RR_SEGS.filter((sg) => sg.l === CITY)]);
 
 	const out = { segs: [...segs], sts: [...new Set([...segs].flatMap((s) => [byId[s].a, byId[s].b]))] };
 	routes.set(id, out);
