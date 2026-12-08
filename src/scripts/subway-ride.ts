@@ -27,12 +27,16 @@ const graphs = new Map<string, Map<string, Edge[]>>();
 
 const lines = new Map<string, RideLine>();
 
-function add(key: string, a: string, b: string, seg: string, mi: number) {
+// d: a one-way segment's direction (1: a to b only, -1: b to a only), as AirTrain
+// JFK runs round its terminals: Jamaica to Terminal 8 goes by every other terminal
+const ways = (a: string, b: string, d?: number) => (d === 1 ? [[a, b]] : d === -1 ? [[b, a]] : [[a, b], [b, a]]);
+
+function add(key: string, a: string, b: string, seg: string, mi: number, d?: number) {
 	let g = graphs.get(key);
 
 	if (!g) graphs.set(key, (g = new Map()));
 
-	for (const [u, v] of [[a, b], [b, a]]) {
+	for (const [u, v] of ways(a, b, d)) {
 		const es = g.get(u) ?? [];
 		es.push({ to: v, seg, mi });
 		g.set(u, es);
@@ -54,7 +58,7 @@ export const BRANCHES = RR_LINES.filter((l) => l.id !== 'CTZ');
 
 for (const l of RR_LINES) if (!lines.has('rr:' + l.railroad)) lines.set('rr:' + l.railroad, { key: 'rr:' + l.railroad, label: l.railroad, color: l.color, regional: true });
 
-for (const sg of RR_SEGS) add('rr:' + rrLine[sg.l].railroad, sg.a, sg.b, sg.id, sg.mi);
+for (const sg of RR_SEGS) add('rr:' + rrLine[sg.l].railroad, sg.a, sg.b, sg.id, sg.mi, sg.d);
 
 const rrSegLine = Object.fromEntries(RR_SEGS.map((sg) => [sg.id, rrLine[sg.l]]));
 
@@ -257,7 +261,7 @@ function lineGraph(id: string) {
 	for (const seg of lineRoute(id).segs) {
 		const sg = byId[seg];
 
-		for (const [u, v] of [[sg.a, sg.b], [sg.b, sg.a]]) {
+		for (const [u, v] of ways(sg.a, sg.b, sg.d)) {
 			const es = g.get(u) ?? [];
 			es.push({ to: v, seg, mi: sg.mi });
 			g.set(u, es);
