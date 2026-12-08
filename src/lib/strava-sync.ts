@@ -23,6 +23,8 @@ import {
 	type GearRow,
 } from './activity-ingest';
 import type { AthleteThresholds } from './activities';
+import { linkRideMovies, movieColumns } from './ride-movies';
+import { defaultLookup } from './ride-movies-lookup';
 
 // A synced ride is Strava's copy, not the device's — same rung as the archive
 // (strava_archive = 80). A device FIT dropped later (fidelity 90) still wins.
@@ -213,6 +215,17 @@ export async function syncStrava({ max = 100 }: { max?: number } = {}): Promise<
 					const g = defaultGearFor(canonical.sport, date, defaultGear);
 
 					if (g && !('out' in g)) activity.gear_id = g.id;
+				}
+
+				// "Ride movie: Harakiri (1962)" in the description links the film.
+				// A failed lookup (TMDB down, say) stores the ride unlinked, never
+				// drops it; the picker or the backfill script can link it later.
+				try {
+					const link = await linkRideMovies(activity.notes as string | null, defaultLookup);
+
+					if (link) Object.assign(activity, movieColumns(link.movies), { notes: link.notes });
+				} catch (err) {
+					console.error(`strava sync: ride movie lookup for ${summary.id} failed —`, err);
 				}
 
 				await insertActivity(activity, streamRow, laps, {
