@@ -7,7 +7,8 @@
 // branches a column further again. A branch leaving the upper half of a run is
 // listed above its junction, far end first, so it flows down into it (the 5's
 // Dyre Av branch into Bronx Park East); one leaving the lower half is listed
-// after the junction, flowing out of it. Given terminals to root it at, the
+// after the junction, flowing out of it; one that comes back to the run is
+// listed on the side it comes back on, in order. Given terminals to root it at, the
 // strip is a tree instead, terminals on top and every branch below its junction.
 
 // w: how many lines run over it (default 1); parallel edges add up
@@ -63,20 +64,24 @@ export function routeStrip(edges: StripEdge[], roots: string[] = [], pos?: (id: 
 		const out: StripRow[] = [];
 
 		path.forEach((id, i) => {
-			const subs: StripRow[][] = [];
+			const above: StripRow[][] = [], after: StripRow[][] = [];
 
 			for (const nb of adj.get(id) ?? []) {
-				if (!used.has(nb)) subs.push(lay(farthest(nb), col + 1));
+				if (used.has(nb)) continue;
+				const run = farthest(nb);
+
+				// a branch that comes back to the run further on is a loop: it reads in
+				// order between its two ends (N Q R W: Canal St, then the R's Montague
+				// tunnel down to DeKalb Av), above the junction only if it rejoins above
+				const back = (adj.get(run.at(-1)!) ?? []).map((v) => path.indexOf(v)).filter((j) => j >= 0 && j !== i);
+				const down = back.length ? Math.max(...back) > i : i >= path.length / 2;
+				(down ? after : above).push(lay(run, col + 1));
 			}
 
-			if (i < path.length / 2) {
-				for (const sub of subs) out.push(...sub.reverse());
-				out.push({ id, col });
-			} else {
-				out.push({ id, col });
+			for (const sub of above) out.push(...sub.reverse());
+			out.push({ id, col });
 
-				for (const sub of subs) out.push(...sub);
-			}
+			for (const sub of after) out.push(...sub);
 		});
 
 		return out;
