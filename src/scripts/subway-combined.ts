@@ -137,3 +137,23 @@ export function combineServices(segs: CombinedSeg[], pos: (id: string) => [numbe
 
 	return [...byPair.values()];
 }
+
+// Stations where two or more of the services end (Coney Island for the N and Q,
+// or the D and F): a combined strip ends its run there rather than going on
+// through it and back up another line.
+export function sharedTermini(segs: CombinedSeg[]): string[] {
+	const degree = new Map<string, Map<string, Set<string>>>();
+
+	for (const sg of segs) {
+		const g = degree.get(sg.svc) ?? new Map<string, Set<string>>();
+
+		for (const [u, v] of [[String(sg.a), String(sg.b)], [String(sg.b), String(sg.a)]]) g.set(u, (g.get(u) ?? new Set()).add(v));
+		degree.set(sg.svc, g);
+	}
+
+	const ends = new Map<string, number>();
+
+	for (const g of degree.values()) for (const [id, nb] of g) if (nb.size === 1) ends.set(id, (ends.get(id) ?? 0) + 1);
+
+	return [...ends].flatMap(([id, n]) => (n >= 2 ? [id] : []));
+}

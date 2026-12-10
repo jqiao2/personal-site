@@ -672,7 +672,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
 			import { BRANCHES, lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
 			import { routeStrip, stripPaths, type StripEdge } from '../scripts/subway-route-strip';
-			import { combineServices, type CombinedEdge } from '../scripts/subway-combined';
+			import { combineServices, sharedTermini, type CombinedEdge } from '../scripts/subway-combined';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -891,6 +891,9 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			const combos = new Map<string, CombinedEdge[]>();
 
+			// where two or more of a view's services end, its strip ends (Coney Island)
+			const comboEnds = (key: string) => sharedTermini(SEGMENTS.filter((sg) => comboSvcs(key).includes(sg.svc)));
+
 			function combo(key: string) {
 				if (!combos.has(key)) {
 					const svcs = comboSvcs(key);
@@ -984,20 +987,21 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 				// the whole system a trunk at a time: drawn as one, its loops between trunks
 				// would need more columns than the sidebar has
-				if (key !== 'tk:all') return box.replaceChildren(drawStrip(edges, key.startsWith('rr:') ? TERMINALS : [], color, key.startsWith('tk:') ? comboSvcs(key) : [key]));
+				if (key !== 'tk:all') return box.replaceChildren(drawStrip(edges, key.startsWith('rr:') ? TERMINALS : [], color, key.startsWith('tk:') ? comboSvcs(key) : [key], key.startsWith('tk:') ? comboEnds(key) : []));
 
 				box.replaceChildren(...TRUNKS.flatMap((t) => {
 					const svcs = trunkSvcs(t), head = Object.assign(document.createElement('div'), { className: 'sm-strip-head' });
 					head.append(...svcs.map((v) => makeBullet(v, svcColor[v])), Object.assign(document.createElement('span'), { textContent: TRUNK_NAME.get(t) ?? '' }));
 
-					return [head, drawStrip(comboTrack('tk:' + t), [], svcColor[svcs[0]], svcs)];
+					return [head, drawStrip(comboTrack('tk:' + t), [], svcColor[svcs[0]], svcs, comboEnds('tk:' + t))];
 				}));
 			}
 
 			// a route strip: track first (unridden faded, ridden over it), then the rings,
-			// then a row per station; own: the services whose transfers go unlisted
-			function drawStrip(edges: LitTrack['edges'], roots: string[], color: string, own: string[]) {
-				const strip = routeStrip(edges, roots, stripPos), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
+			// then a row per station; own: the services whose transfers go unlisted;
+			// termini: stations its runs end at
+			function drawStrip(edges: LitTrack['edges'], roots: string[], color: string, own: string[], termini: string[]) {
+				const strip = routeStrip(edges, roots, stripPos, termini), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
 				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
 				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
 				const on = new Map(edges.map((e) => [e.seg, e.on])), ids = new Map(edges.map((e) => [e.seg, e.ids]));
