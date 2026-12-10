@@ -400,7 +400,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		// While a line is highlighted its own stations reach further (HL_REACH px), so a
 		// click near the line lands on them; anywhere else the usual small box still
 		// finds any station.
-		const ofLine = (f: maplibregl.MapGeoJSONFeature) => !!hl && (f.layer.id === 'st' ? (hl.svc ? String(f.properties.svcs).includes(',' + hl.svc + ',') : false) : hl.sts.map(String).includes(String(f.properties.id)));
+		const ofLine = (f: maplibregl.MapGeoJSONFeature) => !!hl && (f.layer.id === 'st' ? (hl.svcs ? hl.svcs.some((v) => String(f.properties.svcs).includes(',' + v + ',')) : false) : hl.sts.map(String).includes(String(f.properties.id)));
 		const wide: [maplibregl.PointLike, maplibregl.PointLike] = [[p.x - HL_REACH, p.y - HL_REACH], [p.x + HL_REACH, p.y + HL_REACH]];
 		const mine = hl ? map.queryRenderedFeatures(wide, { layers: ['st', 'rr-st'] }).filter((f) => ofLine(f) && near(f) <= HL_REACH) : [];
 		// zoomed out past ST_MIN only the highlighted line's stations are drawn, so only they can be hit
@@ -492,7 +492,10 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	}
 
 	// ---- the line picked in the sidebar ----
-	let hl: { segs: string[]; sts: (number | string)[]; svc?: string } | null = null;
+	let hl: { segs: string[]; sts: (number | string)[]; svcs?: string[] } | null = null;
+
+	// a platform one of the highlighted services stops at
+	const ofSvcs = (svcs: string[]): maplibregl.ExpressionSpecification => ['any', ...svcs.map((v): maplibregl.ExpressionSpecification => ['in', ',' + v + ',', ['get', 'svcs']])];
 
 	// what dims while a line is picked, and how: [layer, paint property]
 	const DIMMED: [string, string][] = [
@@ -512,8 +515,8 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('rr-st', prop, hl ? ['step', ['zoom'], ['case', lit, 1, 0], ST_MIN, ['case', lit, 1, DIM]] : 1);
 
 		// a subway line lights its own platforms only; a complex's walkways dim
-		const mine: maplibregl.ExpressionSpecification | number = hl?.svc ? ['case', ['in', ',' + hl.svc + ',', ['get', 'svcs']], 1, DIM] : hl ? DIM : 1;
-		const mineOut: maplibregl.ExpressionSpecification | number = hl?.svc ? ['step', ['zoom'], ['case', ['in', ',' + hl.svc + ',', ['get', 'svcs']], 1, 0], ST_MIN, mine] : hl ? ['step', ['zoom'], 0, ST_MIN, mine] : mine;
+		const mine: maplibregl.ExpressionSpecification | number = hl?.svcs ? ['case', ofSvcs(hl.svcs), 1, DIM] : hl ? DIM : 1;
+		const mineOut: maplibregl.ExpressionSpecification | number = hl?.svcs ? ['step', ['zoom'], ['case', ofSvcs(hl.svcs), 1, 0], ST_MIN, mine] : hl ? ['step', ['zoom'], 0, ST_MIN, mine] : mine;
 
 		for (const prop of ['circle-opacity', 'circle-stroke-opacity'] as const) map.setPaintProperty('st', prop, mineOut);
 
@@ -523,14 +526,14 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 		// the usual ones. A highlighted line's labels show at every zoom, crowded ones
 		// dropped by the usual collision. (Only drawn with a tile key, which brings the glyphs.)
 		if (map.getLayer('st-label')) {
-			const mineSt: maplibregl.FilterSpecification = hl?.svc ? ['in', ',' + hl.svc + ',', ['get', 'svcs']] : ['boolean', !hl];
+			const mineSt: maplibregl.FilterSpecification = hl?.svcs ? ofSvcs(hl.svcs) : ['boolean', !hl];
 			map.setFilter('st-label', mineSt);
 			map.setLayoutProperty('st-label', 'text-field', ['get', hl ? 'nm' : 'name']);
 			map.setLayerZoomRange('st-label', hl ? 0 : 13, 24);
 		}
 
 		if (map.getLayer('rr-st-label')) {
-			map.setFilter('rr-st-label', hl && !hl.svc ? ['in', ['get', 'id'], ['literal', hl.sts.map(String)]] : ['boolean', !hl]);
+			map.setFilter('rr-st-label', hl && !hl.svcs ? ['in', ['get', 'id'], ['literal', hl.sts.map(String)]] : ['boolean', !hl]);
 			map.setLayerZoomRange('rr-st-label', hl ? 0 : 12, 24);
 		}
 
@@ -553,7 +556,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 	 * Pick a line (its segments and stations) to see its whole route: it is drawn
 	 * bright, everything else dims, and the map jumps to fit it. null clears it.
 	 */
-	function highlight(segs: string[] | null, sts: (number | string)[] = [], svc?: string) {
+	function highlight(segs: string[] | null, sts: (number | string)[] = [], svcs?: string[]) {
 		if (loaded && hl) {
 			for (const id of hl.segs) map.setFeatureState({ source: RR_SEG_IDS.has(id) ? 'rr' : 'seg', id }, { hl: false });
 
@@ -565,7 +568,7 @@ export function mountGeoMap(el: HTMLElement, key: string, onSeg: (id: string) =>
 			}
 		}
 
-		hl = segs && { segs, sts, svc };
+		hl = segs && { segs, sts, svcs };
 
 		if (!loaded) return;
 		paintHl();

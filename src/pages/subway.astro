@@ -79,7 +79,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 						<div id="sm-tot-pct" class="sm-tot-pct"></div>
 					</div>
 					<div class="sm-rule"></div>
-					<div id="sm-rows" class="sm-rows"></div>
+					<div id="sm-rows" class="sm-rr-rows"></div>
 					<div class="sm-rule"></div>
 					<div>
 						<div class="sm-title">Regional rail, airport trains and ferries</div>
@@ -463,11 +463,6 @@ import SiteHeader from '../components/SiteHeader.astro';
 				height: 1px;
 				background: #4a2529;
 			}
-			.sm-rows {
-				display: grid;
-				grid-template-columns: repeat(2, 1fr);
-				gap: 12px 16px;
-			}
 			/* a sidebar row is a button: it picks its line out on the map */
 			.sm-row,
 			.sm-rr-row {
@@ -576,6 +571,14 @@ import SiteHeader from '../components/SiteHeader.astro';
 			.sm-rr-lines .sm-row {
 				grid-template-columns: auto 1fr;
 			}
+			/* a subway trunk's services are all bullets, and keep their grid */
+			.sm-rr-lines.sv .sm-row {
+				grid-template-columns: 26px 1fr;
+			}
+			.sm-line-bullets {
+				display: flex;
+				gap: 3px;
+			}
 			.sm-rr-row {
 				display: grid;
 				grid-template-columns: 1fr auto;
@@ -649,6 +652,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			import { loadMarks, saveMark, saveMarks, saveAll, type Marks } from '../scripts/subway-marks';
 			import { BRANCHES, lineRoute, ridesBetween, stationName, type Ride } from '../scripts/subway-ride';
 			import { routeStrip, stripPaths, type StripEdge } from '../scripts/subway-route-strip';
+			import { combineServices, sharedTermini, type CombinedEdge } from '../scripts/subway-combined';
 			import { RR_LINES, RR_SEGS, RR_STATIONS } from '../scripts/regional-rail.js';
 
 
@@ -835,7 +839,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				return el;
 			}
 
-			const ROW = 26, COL = 14;
+			const ROW = 26, COL = 14, GUTTER = 120;
 
 			// a whole railroad's diagram hangs from its Manhattan and Hoboken terminals as
 			// a tree: Penn on top, Grand Central beside it, Hoboken for NJ Transit
@@ -850,15 +854,51 @@ import SiteHeader from '../components/SiteHeader.astro';
 
 			// the lit line as strip edges, each with its miles and whether it is ridden
 			/** The lit line's track for its strip: each stretch with its miles and whether it is ridden. */
-			type LitTrack = { edges: (StripEdge & { mi: number; on: boolean })[]; color: string };
+			// ids: every segment the stretch stands for, to light it for a picked ride
+			type LitTrack = { edges: (StripEdge & { mi: number; on: boolean; ids: string[]; color?: string })[]; color: string };
+
+			// ---- combined subway views: one trunk's services together, or the whole system ----
+			// keys tk:NQRW and tk:all. Each draws its services' shared stretches once and
+			// leaves out express hops a local run covers (subway-combined.ts).
+			const TRUNKS = [...new Set(SERVICES.map((sv) => sv.trunk))];
+
+			// a trunk by the name of the line it runs down in Manhattan
+			const TRUNK_NAME = new Map([['123', 'Broadway–Seventh Av'], ['456', 'Lexington Av'], ['ACE', 'Eighth Av'], ['BDFM', 'Sixth Av'], ['JZ', 'Nassau St'], ['NQRW', 'Broadway']]);
+
+			const trunkSvcs = (t: string) => SERVICES.filter((sv) => sv.trunk === t).map((sv) => sv.svc);
+
+			const comboSvcs = (key: string) => (key === 'tk:all' ? SERVICES.map((sv) => sv.svc) : trunkSvcs(key.slice(3)));
+
+			const combos = new Map<string, CombinedEdge[]>();
+
+			// where two or more of a view's services end, its strip ends (Coney Island)
+			const comboEnds = (key: string) => sharedTermini(SEGMENTS.filter((sg) => comboSvcs(key).includes(sg.svc)));
+
+			function combo(key: string) {
+				if (!combos.has(key)) {
+					const svcs = comboSvcs(key);
+					combos.set(key, combineServices(SEGMENTS.filter((sg) => svcs.includes(sg.svc)), stripPos));
+				}
+
+				return combos.get(key)!;
+			}
+
+			// a combined stretch is ridden if any service's segment on it is, an express
+			// over it included
+			const comboOn = (e: CombinedEdge) => e.segs.some((id) => marks.seg[id]) || e.over.some((id) => marks.seg[id]);
+
+			// each stretch in the color of its first service: the whole system's trunks in their own colors
+			const comboTrack = (key: string): LitTrack['edges'] => combo(key).map((e) => ({ a: e.a, b: e.b, seg: e.seg, w: e.w, mi: MILES[e.seg] ?? 0, on: comboOn(e), ids: [...e.segs, ...e.over], color: svcColor[e.svcs[0]] }));
 
 			function litEdges(): LitTrack {
 				const key = lit!;
 
+				if (key.startsWith('tk:')) return { color: key === 'tk:all' ? '#ddc9b4' : svcColor[trunkSvcs(key.slice(3))[0]], edges: comboTrack(key) };
+
 				if (!key.startsWith('rl:') && !key.startsWith('rr:')) {
 					const sv = SERVICES.find((v) => v.svc === key)!;
 
-					return { color: sv.color, edges: SEGMENTS.filter((sg) => sg.svc === key).map((sg) => ({ a: String(sg.a), b: String(sg.b), seg: sg.id, mi: MILES[sg.id] ?? 0, on: !!marks.seg[sg.id] })) };
+					return { color: sv.color, edges: SEGMENTS.filter((sg) => sg.svc === key).map((sg) => ({ a: String(sg.a), b: String(sg.b), seg: sg.id, mi: MILES[sg.id] ?? 0, on: !!marks.seg[sg.id], ids: [sg.id] })) };
 				}
 
 				// a railroad's shared stretch once, at its first line's segment, weighed by
@@ -866,13 +906,13 @@ import SiteHeader from '../components/SiteHeader.astro';
 				const ids = key.startsWith('rl:') ? lineRoute(key.slice(3)).segs : [...new Set(RR_SEGS.filter((sg) => rrLine[sg.l].railroad === key.slice(3)).map((sg) => trunkOf(sg.id)[0]))];
 				const color = key.startsWith('rl:') ? rrLine[key.slice(3)].color : RR_LINES.find((l) => l.railroad === key.slice(3))!.color;
 
-				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, w: trunkOf(id).length, mi: rrSeg[id].mi, on: trunkRidden(id) })) };
+				return { color, edges: ids.map((id) => ({ a: rrSeg[id].a, b: rrSeg[id].b, seg: id, w: trunkOf(id).length, mi: rrSeg[id].mi, on: trunkRidden(id), ids: [id] })) };
 			}
 
 			// the other lines at a station, as bullets: a subway complex's services, or a
 			// regional station's lines
-			function transfers(id: string) {
-				if (stById[Number(id)]) return stById[Number(id)].svcs.filter((v) => v !== lit).map((v) => makeBullet(v, svcColor[v]));
+			function transfers(id: string, own: string[]) {
+				if (stById[Number(id)]) return stById[Number(id)].svcs.filter((v) => !own.includes(v)).map((v) => makeBullet(v, svcColor[v]));
 
 				return lineIds.filter((l) => 'rl:' + l !== lit && routeOf[l].sts.has(id)).map(makePill);
 			}
@@ -897,6 +937,16 @@ import SiteHeader from '../components/SiteHeader.astro';
 					badge.replaceChildren();
 					name = key.slice(3);
 					sub = BRANCHES.filter((l) => l.railroad === name).length + ' lines';
+				} else if (key === 'tk:all') {
+					badge.replaceChildren();
+					name = 'NYC Subway';
+					sub = SERVICES.length + ' services';
+				} else if (key.startsWith('tk:')) {
+					const svcs = trunkSvcs(key.slice(3));
+					badge.replaceChildren(Object.assign(document.createElement('div'), { className: 'sm-line-bullets' }));
+					badge.firstElementChild!.append(...svcs.map((v) => makeBullet(v, svcColor[v])));
+					name = TRUNK_NAME.get(key.slice(3)) ?? key.slice(3);
+					sub = 'NYC Subway';
 				} else {
 					badge.replaceChildren(makeBullet(key, color));
 					name = key + ' train';
@@ -914,27 +964,45 @@ import SiteHeader from '../components/SiteHeader.astro';
 					Object.assign(svgEl('text', { x: 22, y: 26, 'text-anchor': 'middle', fill: '#f4e8d1', 'font-size': 11, 'font-weight': 600 }), { textContent: pct + '%' }),
 				);
 
-				// the strip: track first (unridden faded, ridden over it), then the rings
-				const strip = routeStrip(edges, key.startsWith('rr:') ? TERMINALS : [], stripPos), paths = stripPaths(strip, { row: ROW, col: COL, left: 9 });
-				const x = (i: number) => 9 + strip.rows[i].col * COL, y = (i: number) => i * ROW + ROW / 2;
-				const w = paths.cols * COL + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
-				const on = new Map(edges.map((e) => [e.seg, e.on]));
+				// a combined view keeps neighborhoods together and ends at shared termini
+				const combined = key.startsWith('tk:');
+				document.getElementById('sm-line-strip')!.replaceChildren(drawStrip(edges, key.startsWith('rr:') ? TERMINALS : [], color, combined ? (key === 'tk:all' ? [] : comboSvcs(key)) : [key], combined ? comboEnds(key) : [], combined));
+			}
+
+			// a route strip: track first (unridden faded, ridden over it), then the rings,
+			// then a row per station; own: the services whose transfers go unlisted;
+			// termini: stations its runs end at; near: lay it as a combined view
+			function drawStrip(edges: LitTrack['edges'], roots: string[], color: string, own: string[], termini: string[], near: boolean) {
+				const strip = routeStrip(edges, roots, stripPos, termini, near);
+				let paths = stripPaths(strip, { row: ROW, col: COL, left: 9 }), col = COL;
+
+				// a strip with many columns (the whole system's loops) draws them closer,
+				// so the names keep their room
+				if (paths.cols * COL > GUTTER) {
+					col = Math.max(5, Math.floor(GUTTER / paths.cols));
+					paths = stripPaths(strip, { row: ROW, col, left: 9 });
+				}
+
+				// thinner track and smaller rings to match
+				const x = (i: number) => 9 + strip.rows[i].col * col, y = (i: number) => i * ROW + ROW / 2, thin = col < COL;
+				const w = paths.cols * col + 10, svg = svgEl('svg', { width: w, height: strip.rows.length * ROW });
+				const on = new Map(edges.map((e) => [e.seg, e.on])), ids = new Map(edges.map((e) => [e.seg, e.ids])), tint = new Map(edges.map((e) => [e.seg, e.color ?? color]));
 
 				// the ride being picked, as on the map: its stretch under a gold casing, its ends ringed gold
 				const picked = new Set(pickSegs.flatMap((id) => (rrSeg[id] ? trunkOf(id) : [id]))), ends = new Set(pickSts.map(String));
 
 				strip.edges.forEach((e, i) => {
-					if (picked.has(e.seg)) svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: '#d9b45a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+					if (ids.get(e.seg)!.some((id) => picked.has(id))) svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: '#d9b45a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
 				});
 
 				for (const ridden of [false, true]) {
 					strip.edges.forEach((e, i) => {
 						if (!!on.get(e.seg) !== ridden) return;
-						svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: color, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': 4, 'stroke-linecap': 'round' }));
+						svg.append(svgEl('path', { d: paths.d[i], fill: 'none', stroke: tint.get(e.seg)!, 'stroke-opacity': ridden ? 1 : 0.35, 'stroke-width': thin ? 2.5 : 4, 'stroke-linecap': 'round' }));
 					});
 				}
 
-				strip.rows.forEach((r, i) => svg.append(svgEl('circle', { cx: x(i), cy: y(i), r: ends.has(r.id) ? 6 : 5, fill: marks.st[r.id] ? '#ecebe6' : '#20100f', stroke: ends.has(r.id) ? '#d9b45a' : marks.st[r.id] ? '#ecebe6' : color, 'stroke-width': ends.has(r.id) ? 3 : 2 })));
+				strip.rows.forEach((r, i) => svg.append(svgEl('circle', { cx: x(i), cy: y(i), r: (ends.has(r.id) ? 6 : 5) - (thin ? 1.5 : 0), fill: marks.st[r.id] ? '#ecebe6' : '#20100f', stroke: ends.has(r.id) ? '#d9b45a' : marks.st[r.id] ? '#ecebe6' : color, 'stroke-width': ends.has(r.id) ? 3 : thin ? 1.5 : 2 })));
 
 				// a row per station: its name and transfers; a click starts a ride there
 				const rows = strip.rows.map((r) => {
@@ -944,14 +1012,17 @@ import SiteHeader from '../components/SiteHeader.astro';
 					if (ends.has(r.id)) b.classList.add('picked');
 					b.append(Object.assign(document.createElement('span'), { className: 'sm-strip-name', textContent: stationName[r.id] }));
 					const tx = Object.assign(document.createElement('span'), { className: 'sm-strip-x' });
-					tx.append(...transfers(r.id));
+					tx.append(...transfers(r.id, own));
 					b.append(tx);
 					b.addEventListener('click', () => pickStation(r.id));
 
 					return b;
 				});
 
-				document.getElementById('sm-line-strip')!.replaceChildren(svg, ...rows);
+				const out = Object.assign(document.createElement('div'), { className: 'sm-strip' });
+				out.append(svg, ...rows);
+
+				return out;
 			}
 
 			// the lit line's segments and stations: a subway service's, or a whole railroad's
@@ -964,30 +1035,62 @@ import SiteHeader from '../components/SiteHeader.astro';
 					return geo?.highlight(r.segs, r.sts);
 				}
 
-				const segs: { id: string; a: number | string; b: number | string }[] = lit.startsWith('rr:') ? RR_SEGS.filter((sg) => rrLine[sg.l].railroad === lit!.slice(3)) : SEGMENTS.filter((sg) => sg.svc === lit);
-				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))], lit.startsWith('rr:') ? undefined : lit);
+				const svcs = lit.startsWith('tk:') ? comboSvcs(lit) : [lit];
+				const segs: { id: string; a: number | string; b: number | string }[] = lit.startsWith('rr:') ? RR_SEGS.filter((sg) => rrLine[sg.l].railroad === lit!.slice(3)) : SEGMENTS.filter((sg) => svcs.includes(sg.svc));
+				geo?.highlight(segs.map((sg) => sg.id), [...new Set(segs.flatMap((sg) => [sg.a, sg.b]))], lit.startsWith('rr:') ? undefined : svcs);
 			}
 
-			SERVICES.forEach((sv) => {
+			// a bar row for a combined view: the whole system, or a trunk's services together
+			function comboRow(key: string, label: string, color: string) {
+				const row = rowButton(key, 'Show ' + label + ' on the map');
+				row.className = 'sm-rr-row';
+				const pct = document.createElement('b');
+				const bar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
+				const barIn = document.createElement('div');
+				barIn.style.background = color;
+				bar.appendChild(barIn);
+				row.append(label, pct, bar);
+				rowsWrap.appendChild(row);
+				rowEls[key] = { pct, bar: barIn };
+			}
+
+			function serviceRow(sv: (typeof SERVICES)[number], into: HTMLElement) {
 				const row = rowButton(sv.svc, 'Show the ' + sv.svc + ' on the map');
 				row.className = 'sm-row';
-				const bullet = makeBullet(sv.svc, sv.color);
-				const info = document.createElement('div');
-				info.className = 'sm-rowinfo';
-				const pct = document.createElement('div');
-				pct.className = 'sm-rowpct';
-				const bar = document.createElement('div');
-				bar.className = 'sm-bar';
+				const info = Object.assign(document.createElement('div'), { className: 'sm-rowinfo' });
+				const pct = Object.assign(document.createElement('div'), { className: 'sm-rowpct' });
+				const bar = Object.assign(document.createElement('div'), { className: 'sm-bar' });
 				const barIn = document.createElement('div');
 				barIn.style.background = sv.color;
 				bar.appendChild(barIn);
-				info.appendChild(pct);
-				info.appendChild(bar);
-				row.appendChild(bullet);
-				row.appendChild(info);
-				rowsWrap.appendChild(row);
+				info.append(pct, bar);
+				row.append(makeBullet(sv.svc, sv.color), info);
+				into.appendChild(row);
 				rowEls[sv.svc] = { pct, bar: barIn };
-			});
+			}
+
+			// the whole system on top, then each trunk with its services under it, as
+			// the railroads are; the one-service lines together at the end
+			const lineGrid = () => Object.assign(document.createElement('div'), { className: 'sm-rr-lines sv' });
+
+			comboRow('tk:all', 'Whole system', '#ddc9b4');
+
+			for (const t of TRUNKS) {
+				const svcs = SERVICES.filter((sv) => sv.trunk === t);
+
+				if (svcs.length < 2) continue;
+				comboRow('tk:' + t, TRUNK_NAME.get(t) ?? t, svcs[0].color);
+				const grid = lineGrid();
+
+				for (const sv of svcs) serviceRow(sv, grid);
+				rowsWrap.appendChild(grid);
+			}
+
+			const singles = lineGrid();
+
+			for (const sv of SERVICES) if (trunkSvcs(sv.trunk).length < 2) serviceRow(sv, singles);
+
+			rowsWrap.appendChild(singles);
 
 			// regional rail: one row per railroad, in miles like the subway's
 			const RAILROADS = [...new Set(RR_LINES.map((l) => l.railroad))];
@@ -1081,6 +1184,15 @@ import SiteHeader from '../components/SiteHeader.astro';
 					rowEls[sv.svc].pct.textContent = pct + '%';
 					rowEls[sv.svc].bar.style.width = pct + '%';
 				});
+
+				// a combined view counts its drawn track: shared stretches once, express hops
+				// on the local run they pass over
+				for (const key of Object.keys(rowEls).filter((k) => k.startsWith('tk:'))) {
+					const t = comboTrack(key), all = t.reduce((n, e) => n + e.mi, 0), pct = all ? Math.round((100 * t.reduce((n, e) => n + (e.on ? e.mi : 0), 0)) / all) : 0;
+					rowEls[key].pct.textContent = pct + '%';
+					rowEls[key].bar.style.width = pct + '%';
+				}
+
 				const visited = STATIONS.filter((s) => marks.st[s.id]).length;
 				document.getElementById('sm-tot-st')!.textContent = visited + ' / ' + STATIONS.length + ' stations visited';
 				document.getElementById('sm-tot-sg')!.textContent = ridden.toFixed(1) + ' / ' + Math.round(total) + ' miles ridden';
@@ -1135,7 +1247,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 				else if (s === pick.from) pick = null;
 				else {
 					// with a line highlighted, its own ride comes picked
-					const rides = ridesBetween(pick.from, s), mine = rides.findIndex((r) => r.line.key === lit || (!!lit?.startsWith('rr:') && rrLine[r.line.rr ?? '']?.railroad === lit.slice(3)));
+					const rides = ridesBetween(pick.from, s), mine = rides.findIndex((r) => r.line.key === lit || (!!lit?.startsWith('tk:') && comboSvcs(lit).includes(r.line.key)) || (!!lit?.startsWith('rr:') && rrLine[r.line.rr ?? '']?.railroad === lit.slice(3)));
 
 					pick = { from: pick.from, to: s, rides, i: Math.max(0, mine) };
 				}
@@ -1267,7 +1379,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			// MapLibre and the network's geometry load after the page, in their own chunk.
 			const geoEl = document.getElementById('sm-geo')!;
 
-			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[], svc?: string) => void } | null = null;
+			let geo: { show: (m: Marks) => void; preview: (segs: string[], sts: string[]) => void; highlight: (segs: string[] | null, sts?: (number | string)[], svcs?: string[]) => void } | null = null;
 
 			import('../scripts/subway-geo-map').then(({ mountGeoMap }) => {
 				geo = mountGeoMap(geoEl, import.meta.env.PUBLIC_MAPTILER_KEY ?? '', markSeg, pickStation, (h, e) => {
