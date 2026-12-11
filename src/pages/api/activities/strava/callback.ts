@@ -4,7 +4,7 @@
 import type { APIRoute } from 'astro';
 import { requireOwner } from '../../../../lib/auth';
 import { apiError } from '../../../../lib/http';
-import { exchangeCode } from '../../../../lib/strava';
+import { exchangeCode, OAUTH_STATE_COOKIE } from '../../../../lib/strava';
 
 export const prerender = false;
 
@@ -14,6 +14,14 @@ const back = (params: string) =>
 export const GET: APIRoute = async ({ request, cookies }) => {
 	if (!(await requireOwner(cookies))) return apiError('unauthorized', 401);
 	const url = new URL(request.url);
+
+	// The state must be the one ./authorize just set on this browser (see there).
+	// It is single-use: cleared whether or not it matches.
+	const expected = cookies.get(OAUTH_STATE_COOKIE)?.value;
+
+	cookies.delete(OAUTH_STATE_COOKIE, { path: '/api/activities/strava' });
+
+	if (!expected || url.searchParams.get('state') !== expected) return back('error=bad_state');
 
 	const error = url.searchParams.get('error');
 

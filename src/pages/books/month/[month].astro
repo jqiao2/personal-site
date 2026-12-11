@@ -41,6 +41,7 @@ import {
 import { requireOwner } from '../../../lib/auth';
 import SiteHeader from '../../../components/SiteHeader.astro';
 import MonthPicker from '../../../components/MonthPicker.astro';
+import { jsonForScript } from '../../../lib/json-script';
 
 export const prerender = false;
 
@@ -126,7 +127,7 @@ const pickerMonths = MONTH_ABBR.map((abbr, i) => {
 	};
 });
 
-const clientData = JSON.stringify({
+const clientData = jsonForScript({
 	key,
 	width: CARD_WIDTH,
 	counts,

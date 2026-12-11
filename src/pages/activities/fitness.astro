@@ -29,6 +29,7 @@ import {
 	PLOT_H,
 	type PmcPoint,
 } from '../../lib/fitness';
+import { jsonForScript } from '../../lib/json-script';
 
 export const prerender = false;
 
@@ -398,7 +399,7 @@ const inputTo = initial.length ? initial[initial.length - 1].date : to;
 	}
 </script>
 
-<script id="pmc-data" type="application/json" set:html={JSON.stringify(pmc)} is:inline />
+<script id="pmc-data" type="application/json" set:html={jsonForScript(pmc)} is:inline />
 <script is:inline define:vars={{ today }}>
 	document.querySelector('[data-plot]')?.setAttribute('data-today', today);
 </script>

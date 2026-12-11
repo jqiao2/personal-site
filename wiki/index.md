@@ -50,3 +50,4 @@ add or update a pattern.
 | [0043](patterns/0043-icloud-photos-on-windows.md) | Reading the iCloud Photos folder on Windows | strategy | a script reads local iCloud photos, or a local job puts images on the site |
 | [0044](patterns/0044-scoped-styles-skip-js-built-nodes.md) | Scoped styles skip elements a client script builds | failure-mode | a `<script>` builds elements with `createElement` and the component `<style>` targets them |
 | [0042](patterns/0042-letterboxd-watchlist-scrape.md) | Reading a Letterboxd watchlist | strategy | syncing or importing a Letterboxd watchlist, or turning a Letterboxd film into a TMDB id |
+| [0045](patterns/0045-anon-column-grants.md) | Anon reads go through column grants on logs, restaurant_visits and activities | failure-mode | adding a column to one of those tables, or a visitor read fails with "permission denied for column" |

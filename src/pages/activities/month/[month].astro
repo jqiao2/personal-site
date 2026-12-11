@@ -47,6 +47,7 @@ import {
 
 // Rendered on demand — reflects the live database.
 import { requireOwner } from '../../../lib/auth';
+import { jsonForScript } from '../../../lib/json-script';
 
 export const prerender = false;
 
@@ -118,7 +119,7 @@ const pickerMonths = MONTH_ABBR.map((abbr, i) => {
 
 // Everything the controls need, handed over as data rather than recomputed —
 // mirrors the film card's clientData exactly.
-const clientData = JSON.stringify({
+const clientData = jsonForScript({
 	key,
 	width: CARD_WIDTH,
 	counts,

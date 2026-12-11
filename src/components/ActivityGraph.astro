@@ -11,6 +11,7 @@
 // labeled thing with no JavaScript; the plot itself and the scrubbing are the
 // progressive enhancement on top.
 import type { GraphData } from '../lib/activity-graph';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	data: GraphData;
@@ -87,7 +88,7 @@ const hasSki = Boolean(data.skiSegments && data.skiSegments.length > 0);
 		<div class="ag__readout" data-readout hidden></div>
 	</div>
 
-	<script type="application/json" data-graph-config set:html={JSON.stringify(data)} is:inline />
+	<script type="application/json" data-graph-config set:html={jsonForScript(data)} is:inline />
 </section>
 
 <script>

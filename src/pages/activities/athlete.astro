@@ -42,6 +42,7 @@ import {
 	PLOT_H,
 	type Series,
 } from '../../lib/athlete';
+import { jsonForScript } from '../../lib/json-script';
 
 export const prerender = false;
 
@@ -238,7 +239,7 @@ const today = new Date().toLocaleDateString('en-CA');
 								);
 							})}
 						</div>
-						<script id="series-data" type="application/json" set:html={JSON.stringify(seriesData)} is:inline />
+						<script id="series-data" type="application/json" set:html={jsonForScript(seriesData)} is:inline />
 					</section>
 				)
 			}

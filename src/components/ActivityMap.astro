@@ -29,6 +29,7 @@
 // are no streets or terrain under it — never a blank box.
 import { ACTIVITY_MAP_TOKENS } from '../lib/activity-map';
 import { sportMeta } from '../lib/sports';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	title: string;
@@ -72,7 +73,7 @@ const config = {
 	</div>
 </div>
 
-<script type="application/json" id="activity-map-config" set:html={JSON.stringify(config)} is:inline />
+<script type="application/json" id="activity-map-config" set:html={jsonForScript(config)} is:inline />
 
 <script>
 	import * as maplibregl from 'maplibre-gl';
