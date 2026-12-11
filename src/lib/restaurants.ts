@@ -1459,15 +1459,45 @@ export async function reorderPhotos(visitId: number, ids: number[]): Promise<voi
 }
 
 /** Upload a photo to the bucket and return its storage path. */
+/**
+ * The image types a meal photograph may be, and the extension each is stored
+ * under. The bucket serves objects publicly with the type they were stored
+ * with, so anything outside this list (an SVG, an HTML page renamed .jpg) is
+ * refused rather than handed back to browsers as whatever it claimed to be.
+ */
+const PHOTO_TYPES = {
+	'image/jpeg': 'jpg',
+	'image/png': 'png',
+	'image/webp': 'webp',
+	'image/avif': 'avif',
+	'image/heic': 'heic',
+	'image/heif': 'heif',
+} as const;
+
+/** The stored extension for an allowed photo MIME type, or null if it isn't one. */
+export function photoExtension(type: string): string | null {
+	const key = type.toLowerCase();
+
+	if (!Object.hasOwn(PHOTO_TYPES, key)) return null;
+
+	// SAFETY: the own-property check above proves `key` is one of PHOTO_TYPES' keys.
+	return PHOTO_TYPES[key as keyof typeof PHOTO_TYPES];
+}
+
 export async function uploadPhoto(
 	visitId: number,
 	file: File | Blob,
-	filename: string,
+	// The original name is no longer trusted for anything; the extension comes
+	// from the checked type. Kept so callers needn't change.
+	_filename?: string,
 ): Promise<string> {
-	const ext = (filename.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+	const type = file.type.toLowerCase();
+	const ext = photoExtension(type);
+
+	if (!ext) throw new Error(`unsupported photo type ${type || '(none)'}`);
 	const path = `${visitId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
 	const bytes = new Uint8Array(await file.arrayBuffer());
-	await putPhoto(path, bytes, file instanceof File ? file.type || undefined : undefined);
+	await putPhoto(path, bytes, type);
 
 	return path;
 }

@@ -4,6 +4,7 @@
 // Flow: POST /api/auth/login with the password → we set an httpOnly, signed
 // cookie → write endpoints call requireOwner() to check it. The cookie value is
 // `<expiry>.<hmac>`, signed with SESSION_SECRET so it can't be forged.
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 
 export const COOKIE_NAME = 'film_session';
@@ -64,14 +65,19 @@ async function hmac(data: string): Promise<string> {
 	return base64url(sig);
 }
 
-/** Length-safe, timing-safe-ish string comparison. */
+/**
+ * Constant-time string comparison that also hides the expected length.
+ *
+ * Both sides are hashed first, so the comparison always runs over 32 bytes
+ * whatever was submitted. Comparing the raw strings would return early on a
+ * length mismatch, and the time that takes tells a guesser how long the
+ * password or token is.
+ */
 function safeEqual(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	let diff = 0;
+	const ha = createHash('sha256').update(a).digest();
+	const hb = createHash('sha256').update(b).digest();
 
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-
-	return diff === 0;
+	return timingSafeEqual(ha, hb);
 }
 
 /** Check a submitted password against ADMIN_PASSWORD. */
@@ -96,8 +102,8 @@ export type SyncAuthResult = 'ok' | 'unauthorized' | 'unconfigured';
  *
  * The reading sync is machine-to-machine — a Kindle running KOReader, with no
  * cookie jar and no login page — so it carries a static bearer token instead of
- * the owner session above. Same constant-time comparison; the length check is
- * what keeps it from throwing on a token of the wrong size.
+ * the owner session above. Same constant-time comparison, which hashes both
+ * sides first, so a token of the wrong size neither throws nor leaks its length.
  *
  * Returns rather than throws on a missing environment variable: a config
  * mistake should surface as a described failure, not a stack trace the runtime
@@ -178,7 +184,7 @@ export function isCron(request: Request): boolean {
 
 	if (!secret) return false;
 
-	return request.headers.get('authorization') === `Bearer ${secret}`;
+	return safeEqual(request.headers.get('authorization') ?? '', `Bearer ${secret}`);
 }
 
 /** Options for the session cookie. Secure in production, httpOnly always. */

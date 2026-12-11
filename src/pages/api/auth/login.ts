@@ -8,13 +8,17 @@ import {
 	ownerHintCookieOptions,
 } from '../../../lib/auth';
 import { json, apiError } from '../../../lib/http';
+import { clearFailures, clientIp, isLockedOut, recordFailure, WINDOW_MINUTES } from '../../../lib/login-limit';
 
 export const prerender = false;
 
 // POST /api/auth/login  { password }
 // On success, sets the signed httpOnly session cookie. Phone-friendly: log in
-// once and the cookie sticks for 30 days.
-export const POST: APIRoute = async ({ request, cookies }) => {
+// once and the cookie sticks for 30 days. Wrong passwords are rate limited per
+// address and overall (src/lib/login-limit.ts); a locked-out caller gets 429
+// without the password being compared at all.
+export const POST: APIRoute = async (ctx) => {
+	const { request, cookies } = ctx;
 	let body: { password?: string };
 
 	try {
@@ -23,7 +27,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 		return apiError('expected JSON body', 400);
 	}
 
-	if (!checkPassword(body.password ?? '')) return apiError('invalid password', 401);
+	const ip = clientIp(request, safeClientAddress(() => ctx.clientAddress));
+
+	if (await isLockedOut(ip)) {
+		return json({ error: 'too many attempts' }, 429, { 'retry-after': String(WINDOW_MINUTES * 60) });
+	}
+
+	if (!checkPassword(body.password ?? '')) {
+		await recordFailure(ip);
+
+		return apiError('invalid password', 401);
+	}
+
+	await clearFailures(ip);
 
 	cookies.set(COOKIE_NAME, await createSessionToken(), sessionCookieOptions());
 	// The readable companion, set in lockstep so the header can hide the "Log in"
@@ -32,3 +48,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
 	return json({ ok: true });
 };
+
+/** Astro throws when reading `clientAddress` on an adapter that can't supply it. */
+function safeClientAddress(read: () => string): string | undefined {
+	try {
+		return read();
+	} catch {
+		return undefined;
+	}
+}

@@ -24,6 +24,7 @@
 // written in words, and the point stays missing, which is a real improvement
 // over a place that claims a city nobody confirmed.
 import type { LocationState } from '../lib/restaurant-view';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	place: {
@@ -63,7 +64,7 @@ const config = {
 };
 ---
 
-<script type="application/json" id="place-editor-config" set:html={JSON.stringify(config)} />
+<script type="application/json" id="place-editor-config" set:html={jsonForScript(config)} />
 
 <div class="pe" id="place-editor" hidden>
 	<div class="pe__backdrop" data-pe-backdrop></div>

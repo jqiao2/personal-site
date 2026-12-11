@@ -42,6 +42,7 @@ import {
 	parseMonthKey,
 	WEEKDAYS,
 } from '../../../lib/share-card';
+import { jsonForScript } from '../../../lib/json-script';
 
 export const prerender = false;
 
@@ -259,7 +260,7 @@ const query = monthQuery(aspect);
 				<script
 					type="application/json"
 					data-map-config
-					set:html={JSON.stringify({ key: mapKey, zoom: 14.5 })}
+					set:html={jsonForScript({ key: mapKey, zoom: 14.5 })}
 				/>
 			)
 		}
@@ -270,7 +271,7 @@ const query = monthQuery(aspect);
 	<script
 		type="application/json"
 		data-month-data
-		set:html={JSON.stringify({ key, counts })}
+		set:html={jsonForScript({ key, counts })}
 	/>
 </RestaurantLayout>
 

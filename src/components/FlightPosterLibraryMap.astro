@@ -6,6 +6,7 @@
 import type { PosterPlaces } from '../lib/flight-poster';
 import { placeCities } from '../lib/flight-poster';
 import placesJson from '../data/flight-poster-places.json';
+import { jsonForScript } from '../lib/json-script';
 
 type Cities = Parameters<typeof placeCities>[0];
 
@@ -33,7 +34,7 @@ const config = {
 ---
 
 <div class="libmap" data-library-map aria-label={`Map of ${placed.length} poster cities`}></div>
-<script type="application/json" data-library-map-config set:html={JSON.stringify(config)} is:inline />
+<script type="application/json" data-library-map-config set:html={jsonForScript(config)} is:inline />
 
 <p class="libmap__legend">
 	<span><i class="dot dot--current"></i> on the wall</span>

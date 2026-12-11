@@ -3,6 +3,7 @@
 // basemap, framed on the bounds of the venues in scope — all New York shows New
 // York; New York plus San Diego shows the country between them.
 import type { TheaterSpot } from '../lib/film-theater-map';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	spots: TheaterSpot[];
@@ -26,7 +27,7 @@ const config = { key: import.meta.env.PUBLIC_MAPTILER_KEY ?? '', spots };
 			</div>
 		</div>
 		<div class="tmap__gl" data-theater-map></div>
-		<script type="application/json" data-theater-map-config set:html={JSON.stringify(config)} is:inline />
+		<script type="application/json" data-theater-map-config set:html={jsonForScript(config)} is:inline />
 	</section>
 )}
 

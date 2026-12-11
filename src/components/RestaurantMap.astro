@@ -49,6 +49,7 @@
 import { MAP_TOKENS } from '../lib/map-style';
 import { heartInk, ratingGradient, ratingInk, UNRATED_INK, type MapPoint } from '../lib/restaurant-map';
 import { starText } from '../lib/format';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	points: MapPoint[];
@@ -185,7 +186,7 @@ const hasUnrated = ink === 'rating' && placed.some((p) => ratingInk(p.rating) ==
 	</div>
 </div>
 
-<script type="application/json" id="restaurant-map-config" set:html={JSON.stringify(config)} is:inline />
+<script type="application/json" id="restaurant-map-config" set:html={jsonForScript(config)} is:inline />
 
 <script>
 	import * as maplibregl from 'maplibre-gl';

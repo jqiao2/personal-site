@@ -26,6 +26,7 @@ import { VERDICTS } from '../lib/verdict';
 import { listToTryTags } from '../lib/restaurants';
 import MealLogPane from './MealLogPane.astro';
 import MealTryPane from './MealTryPane.astro';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	/** Where to return after saving. */
@@ -101,7 +102,7 @@ const config = {
 };
 ---
 
-<script type="application/json" id="meal-editor-config" set:html={JSON.stringify(config)} />
+<script type="application/json" id="meal-editor-config" set:html={jsonForScript(config)} />
 
 <div class="me" id="meal-editor" hidden>
 	<div class="me__backdrop" data-me-backdrop></div>
