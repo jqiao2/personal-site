@@ -51,3 +51,4 @@ add or update a pattern.
 | [0044](patterns/0044-scoped-styles-skip-js-built-nodes.md) | Scoped styles skip elements a client script builds | failure-mode | a `<script>` builds elements with `createElement` and the component `<style>` targets them |
 | [0042](patterns/0042-letterboxd-watchlist-scrape.md) | Reading a Letterboxd watchlist | strategy | syncing or importing a Letterboxd watchlist, or turning a Letterboxd film into a TMDB id |
 | [0045](patterns/0045-anon-column-grants.md) | Anon reads go through column grants on logs, restaurant_visits and activities | failure-mode | adding a column to one of those tables, or a visitor read fails with "permission denied for column" |
+| [0046](patterns/0046-overture-on-demand-with-hyparquet.md) | Reading Overture for one area on demand, without DuckDB | strategy | loading places somewhere never imported, reading Overture from a function, or the same place showing once per source |

@@ -11,108 +11,32 @@
 // last mapper typed. When two of them disagree — and on a Chinatown noodle shop
 // they usually do — the only way to choose is to know who is speaking. So the
 // source rides on the row and is shown on the row.
+import {
+	bboxAround,
+	mergeSamePlaces,
+	meters,
+	normalize,
+	SOURCE_LABELS,
+	titleCaseName,
+	type GazetteerHit,
+	type MergedHit,
+} from './place-match';
 import { supabasePublic } from './supabase';
 
-/** The datasets a suggestion can come from, and what to call them on screen. */
-export const SOURCE_LABELS = {
-	dohmh: 'NYC health dept',
-	nys: 'NY State license',
-	overture: 'Overture',
-	foursquare: 'Foursquare',
-	osm: 'OpenStreetMap',
-	/** Not a dataset: a place already in the log. */
-	log: 'already logged',
-} as const;
-
-export type SourceKey = keyof typeof SOURCE_LABELS;
-
-export interface GazetteerHit {
-	id: number;
-	source: SourceKey;
-	sourceLabel: string;
-	name: string;
-	lat: number;
-	lng: number;
-	address: string | null;
-	locality: string | null;
-	city: string | null;
-	region: string | null;
-	country: string | null;
-	cuisines: string[];
-	phone: string | null;
-	website: string | null;
-	/** Meters from the reference point, when one was given. */
-	distance: number | null;
-}
-
-/**
- * The same normalization the imported names were stored under.
- *
- * It exists in three places — here, the importer, and `place_norm()` in the
- * database — and all three have to agree or a search finds nothing. The
- * database function is the one that matters; these two are for building queries
- * without a round trip.
- */
-export function normalize(raw: string): string {
-	return raw
-		.normalize('NFD')
-		.replace(/[̀-ͯ]/g, '')
-		.toUpperCase()
-		.replace(/[^A-Z0-9]+/g, ' ')
-		.trim();
-}
-
-/**
- * "SABOR LATINO SPANISH AMERICAN" → "Sabor Latino Spanish American".
- *
- * The health department stores every DBA in block capitals, which is how the
- * awning is spelled by nobody. The awning case cannot be recovered from all
- * caps — "IHOP" and "JG Melon" are lost the moment they are shouted — so this
- * is a title-case, the closest guess that is right far more often than it is
- * wrong: first letter of each word up, interior small words down. It runs only
- * on names that are actually all caps (see the guard in `searchGazetteer`), so
- * a source that already cases its names is never touched.
- */
-const MINOR = new Set(['a', 'an', 'and', 'at', 'de', 'del', 'el', 'for', 'in', 'la', 'las', 'le', 'los', 'of', 'on', 'or', 'the', 'to', 'vs', 'with', 'y']);
-
-/** Words a restaurant name keeps in capitals — an acronym is not a word. */
-const KEEP = new Set(['ABC', 'BBQ', 'KBBQ', 'BYOB', 'NYC', 'DJ', 'II', 'III', 'IV']);
-
-export function titleCaseName(raw: string): string {
-	const words = raw.trim().split(/\s+/);
-
-	return words
-		.map((w, i) => {
-			const upper = w.toUpperCase();
-
-			if (KEEP.has(upper)) return upper;
-			const lower = w.toLowerCase();
-
-			// Small words stay down, except as the first or last word of the name.
-			if (i > 0 && i < words.length - 1 && MINOR.has(lower)) return lower;
-
-			// Only the first letter is raised: "WU'S" → "Wu's", not "Wu'S".
-			return lower.replace(/[a-z]/, (c) => c.toUpperCase());
-		})
-		.join(' ');
-}
+export {
+	mergeSamePlaces,
+	normalize,
+	samePlace,
+	SOURCE_LABELS,
+	titleCaseName,
+	type GazetteerHit,
+	type MergedHit,
+	type PlaceLike,
+	type SourceKey,
+} from './place-match';
 
 /** Sources that store every name in block capitals. */
 const SHOUTS = new Set<string>(['dohmh', 'nys']);
-
-const EARTH_M = 6371000;
-
-function meters(aLat: number, aLng: number, bLat: number, bLng: number): number {
-	const toRad = (d: number) => (d * Math.PI) / 180;
-	const dLat = toRad(bLat - aLat);
-	const dLng = toRad(bLng - aLng);
-
-	const h =
-		Math.sin(dLat / 2) ** 2 +
-		Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
-
-	return 2 * EARTH_M * Math.asin(Math.sqrt(h));
-}
 
 export interface GazetteerQuery {
 	q: string;
@@ -148,22 +72,38 @@ export async function searchGazetteer(query: GazetteerQuery): Promise<GazetteerH
 
 	// One `.or()` per word, and PostgREST ANDs the parameters together: every
 	// word on the row, each of them in either column.
-	let q = supabasePublic
-		.from('place_sources')
-		.select('id,source,name,lat,lng,address,locality,city,region,country,cuisines,phone,website');
+	const near = query.near ?? null;
 
-	for (const t of terms) q = q.or(`name_norm.ilike.*${t}*,address.ilike.*${t}*`);
-	const { data, error } = await q.limit(60);
+	const find = (box: [number, number, number, number] | null) => {
+		let q = supabasePublic
+			.from('place_sources')
+			.select('id,source,name,lat,lng,address,locality,city,region,country,cuisines,phone,website');
 
-	if (error) throw new Error(error.message);
+		for (const t of terms) q = q.or(`name_norm.ilike.*${t}*,address.ilike.*${t}*`);
+
+		if (box) q = q.gte('lng', box[0]).lte('lng', box[2]).gte('lat', box[1]).lte('lat', box[3]);
+
+		return q.limit(90);
+	};
+
+	// NEAR A POINT, ASK TWICE. "Cafe" matches thousands of rows, and the first
+	// ninety of them are all New York; ranking those by distance from Lisbon
+	// would still offer Brooklyn. So when the caller knows where it is, the
+	// same search also runs inside a few kilometers of there.
+	const [anywhere, nearby] = await Promise.all([find(null), near ? find(bboxAround(near, 5000)) : null]);
+
+	for (const r of [anywhere, nearby]) if (r?.error) throw new Error(r.error.message);
 
 	// SAFETY: the select above names exactly these columns, so every row
 	// PostgREST returns has this shape.
-	const rows = (data ?? []) as Omit<GazetteerHit, 'sourceLabel' | 'distance'>[];
-	const near = query.near ?? null;
+	const byId = new Map(
+		[...(nearby?.data ?? []), ...(anywhere.data ?? [])].map((r) => [r.id, r as Omit<GazetteerHit, 'sourceLabel' | 'distance' | 'sources'>]),
+	);
+
+	const rows = [...byId.values()];
 
 	/** How well the NAME alone answers the query — 0 is best. */
-	const rank = (name: string): number => {
+	const rankName = (name: string): number => {
 		const n = normalize(name);
 
 		if (n.startsWith(norm)) return 0;
@@ -173,33 +113,46 @@ export async function searchGazetteer(query: GazetteerQuery): Promise<GazetteerH
 		return terms.every((t) => n.includes(t)) ? 2 : 3;
 	};
 
-	return rows
-		.map((r) => ({
+	const merged = mergeSamePlaces(
+		rows.map((r) => ({
 			...r,
 			// The health department and the state license list SHOUT; nobody else
 			// does. Title-case their names, and only theirs, and only when they
 			// really are all caps — so a source that cases its names is left alone.
 			name: SHOUTS.has(r.source) && !/[a-z]/.test(r.name) ? titleCaseName(r.name) : r.name,
+			sources: [r.source],
 			sourceLabel: SOURCE_LABELS[r.source] ?? r.source,
 			distance: near ? meters(near.lat, near.lng, r.lat, r.lng) : null,
-		}))
+		})),
+	);
+
+	// A merged place answers to every name its sources gave it: typing the
+	// health department's "Sabor Latino Spanish American" still finds the row
+	// that now shows Overture's "Sabor Latino".
+	const rank = (h: MergedHit) => Math.min(...h.aliases.map(rankName));
+
+	return merged
 		.sort((a, b) => {
 			// A name that STARTS with what you typed is what you meant; "Thai
 			// Villa" should not sit under "Original Thai Villa Express" because
 			// the latter happens to be nearer. Below that, a name holding the
 			// whole query, then one holding all the words, then everything that
 			// needed the address to match at all.
-			if (rank(a.name) !== rank(b.name)) return rank(a.name) - rank(b.name);
+			if (rank(a) !== rank(b)) return rank(a) - rank(b);
 
 			if (a.distance != null && b.distance != null && a.distance !== b.distance) {
 				return a.distance - b.distance;
 			}
 
-			// Failing both, the shorter name is the more likely subject: it is
+			// More sources agreeing is a place more likely to exist.
+			if (a.sources.length !== b.sources.length) return b.sources.length - a.sources.length;
+
+			// Failing all that, the shorter name is the more likely subject: it is
 			// the restaurant rather than the restaurant's third franchise.
 			return a.name.length - b.name.length || a.name.localeCompare(b.name, 'en');
 		})
-		.slice(0, query.limit ?? 8);
+		.slice(0, query.limit ?? 8)
+		.map(({ aliases: _aliases, ...hit }) => hit);
 }
 
 /** What the composer stores when a suggestion is accepted. */
