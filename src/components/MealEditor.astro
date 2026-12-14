@@ -141,7 +141,7 @@ const config = {
 </div>
 
 <script>
-	import { lookupPlaces, type GeoHit } from '../lib/place-lookup';
+	import { fillAround, fillSummary, lookupPlaces, whereAmI, type GeoHit } from '../lib/place-lookup';
 	import { localDay } from '../lib/day';
 	import { wireStarPicker } from '../lib/star-picker';
 	import { preparePhoto, type PreparedPhoto } from '../lib/photo';
@@ -733,7 +733,54 @@ const config = {
 				);
 			}
 
+			// Away from the cities imported whole, the gazetteer knows nothing
+			// until the area around you is loaded into it. One row does that,
+			// then searches again; what it loaded stays for next time.
+			if (fill.q === suggest.q && fill.note) {
+				const row = document.createElement('div');
+				row.className = 'me__sug me__sug--none';
+				row.textContent = fill.note;
+				box.append(row);
+			} else {
+				box.append(sugRow('Load places near me', 'then search again', 'load', () => void loadNearby()));
+			}
+
 			box.hidden = false;
+		}
+
+		/** The last "load places near me" and what came of it, for this query. */
+		const fill = { q: '', note: '' };
+
+		async function loadNearby() {
+			const q = suggest.q;
+
+			const say = (note: string) => {
+				fill.q = q;
+				fill.note = note;
+				renderSuggest();
+			};
+
+			say('Finding where you are…');
+			const here = await whereAmI();
+
+			if (!here) {
+				say('Location is off, so nothing was loaded.');
+
+				return;
+			}
+
+			say('Loading places nearby…');
+
+			try {
+				say(fillSummary(await fillAround(here)));
+			} catch {
+				say('Could not load places here.');
+
+				return;
+			}
+
+			// Search again with the new places in, unless the field moved on.
+			if (suggest.q === q) searchPlaces(q);
 		}
 
 		function loggedRow(p: LoggedPlace): HTMLElement {

@@ -92,6 +92,11 @@ const clock = (takenAt: string) =>
 								</span>
 							</button>
 						))}
+						{meal.point && !suggestions[i].some((s) => s.kind === 'new') && (
+							<button type="button" class="rl-btn" data-fill={JSON.stringify(meal.point)}>
+								Load places near this photo
+							</button>
+						)}
 						<button type="button" class="rl-btn rl-btn--primary" data-log>
 							Log somewhere else
 						</button>
@@ -125,6 +130,7 @@ const clock = (takenAt: string) =>
 
 <script>
 	import type { Suggestion } from '../../lib/food-inbox';
+	import { fillAround } from '../../lib/place-lookup';
 
 	const selected = (meal: HTMLElement) =>
 		Array.from(meal.querySelectorAll<HTMLElement>('[data-photo]')).filter((s) => s.querySelector('input')?.checked);
@@ -164,6 +170,31 @@ const clock = (takenAt: string) =>
 		if (failed > 0) window.alert(`${failed} ${failed === 1 ? 'photo' : 'photos'} could not be updated.`);
 	}
 
+	/**
+	 * Somewhere never imported has nothing to suggest. Load the blocks around
+	 * the photograph, then reload so the page suggests from them.
+	 */
+	async function loadNear(button: HTMLElement, point: { lat: number; lng: number }) {
+		button.setAttribute('disabled', '');
+		button.textContent = 'Loading places nearby…';
+
+		try {
+			const r = await fillAround(point);
+
+			if (r.written > 0) {
+				location.reload();
+
+				return;
+			}
+
+			// Already loaded and still nothing within reach of the photo.
+			button.textContent = r.covered ? 'Nothing loaded is this close' : 'No places found nearby';
+		} catch {
+			button.textContent = 'Could not load places here';
+			button.removeAttribute('disabled');
+		}
+	}
+
 	function compose(meal: HTMLElement, suggestion: Suggestion | null) {
 		const photos = selected(meal).map((s) => ({
 			id: Number(s.dataset.photo),
@@ -190,7 +221,8 @@ const clock = (takenAt: string) =>
 		if (!button || !meal) return;
 		const { suggest, attach } = button.dataset;
 
-		if (suggest) compose(meal, JSON.parse(suggest));
+		if (button.dataset.fill) void loadNear(button, JSON.parse(button.dataset.fill));
+		else if (suggest) compose(meal, JSON.parse(suggest));
 		else if ('log' in button.dataset) compose(meal, null);
 		else if (attach) {
 			void each(meal, selected(meal), {

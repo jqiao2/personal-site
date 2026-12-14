@@ -17,9 +17,13 @@
 // server-side, which is the whole reason the lookup goes through them rather
 // than at Nominatim directly.
 
+import { samePlace } from './place-match';
+
 export interface GeoHit {
 	/** Which body said so. Absent means the live geocoder. */
 	source?: string;
+	/** Every source behind the row, when several were merged into it. */
+	sources?: string[];
 	sourceLabel?: string;
 	name: string;
 	display: string;
@@ -57,13 +61,18 @@ export interface PlaceLookup {
  * each other. The gazetteer searches on the name alone, because it is already
  * ranked and the hint is prose.
  */
-export async function lookupPlaces(name: string, hint = ''): Promise<PlaceLookup> {
+export async function lookupPlaces(
+	name: string,
+	hint = '',
+	near: { lat: number; lng: number } | null = lastFill,
+): Promise<PlaceLookup> {
 	const q = hint ? `${name}, ${hint}` : name;
+	const at = near ? `&lat=${near.lat}&lng=${near.lng}` : '';
 	let reachable = true;
 
 	try {
 		const [local, geo] = await Promise.all([
-			fetch(`/api/restaurants/gazetteer?q=${encodeURIComponent(name)}`)
+			fetch(`/api/restaurants/gazetteer?q=${encodeURIComponent(name)}${at}`)
 				.then((r) => (r.ok ? r.json() : { hits: [] }))
 				.catch(() => ({ hits: [] })),
 			fetch(`/api/restaurants/geocode?q=${encodeURIComponent(q)}`)
@@ -81,6 +90,9 @@ export async function lookupPlaces(name: string, hint = ''): Promise<PlaceLookup
 
 		const mine: GeoHit[] = ((local.hits ?? []) as Record<string, unknown>[]).map((h) => ({
 			source: h.source as string,
+			// SAFETY: the gazetteer route answers GazetteerHit rows, whose
+			// `sources` is a string array and whose `source` is a string.
+			sources: (h.sources as string[]) ?? [h.source as string],
 			sourceLabel: h.sourceLabel as string,
 			name: h.name as string,
 			display: [h.name, h.address, h.locality].filter(Boolean).join(', '),
@@ -107,11 +119,19 @@ export async function lookupPlaces(name: string, hint = ''): Promise<PlaceLookup
 		// Our own copies answering at all is proof enough that the lookup worked,
 		// whatever the geocoder did.
 		if (mine.length > 0) reachable = true;
-		// Same place from two sources is one row: ours wins, because it is the
-		// one with the health department's geocode on it.
+		// Same place from two sources is one row: ours wins, because it already
+		// carries every imported source's view of it. The geocoder's row is
+		// dropped when it has a name already offered, or when it is the same
+		// place by the gazetteer's own test (a name inside the other, nearby).
 		const seen = new Set(mine.map((h) => h.name.toLowerCase()));
 
-		return { hits: [...mine, ...osm.filter((h) => !seen.has(h.name.toLowerCase()))], reachable };
+		const fresh = osm.filter(
+			(h) =>
+				!seen.has(h.name.toLowerCase()) &&
+				!(h.precise && mine.some((m) => samePlace({ ...m, source: 'gazetteer' }, { ...h, source: 'geocoder' }))),
+		);
+
+		return { hits: [...mine, ...fresh], reachable };
 	} catch {
 		return { hits: [], reachable: false };
 	}
@@ -120,4 +140,62 @@ export async function lookupPlaces(name: string, hint = ''): Promise<PlaceLookup
 /** "Sunset Park, Brooklyn" — the words a hit contributes to a location line. */
 export function hitWhere(hit: GeoHit): string {
 	return [hit.neighborhood, hit.city].filter(Boolean).join(', ');
+}
+
+/**
+ * Where places were last loaded, so the searches that follow rank by distance
+ * from there: after loading Lisbon, "cafe" means the cafes around you.
+ */
+let lastFill: { lat: number; lng: number } | null = null;
+
+export interface FillReply {
+	covered: boolean;
+	overture: number;
+	osm: number;
+	written: number;
+	failed: string[];
+}
+
+/** Load the places around a point into the gazetteer (owner only). */
+export async function fillAround(point: { lat: number; lng: number }, force = false): Promise<FillReply> {
+	const res = await fetch('/api/restaurants/gazetteer/fill', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ ...point, force }),
+	});
+
+	// SAFETY: our own route answers JSON; an error body is `{ error }` (src/lib/http.ts), and
+	// a success body is a FillResult from src/lib/area-fill.ts, which FillReply mirrors.
+	const body = (await res.json().catch(() => ({}))) as Partial<FillReply> & { error?: string };
+
+	if (!res.ok) throw new Error(body.error ?? String(res.status));
+	lastFill = point;
+
+	// SAFETY: a 2xx from the fill route is a whole FillResult (see above).
+	return body as FillReply;
+}
+
+/** The browser's idea of where you are, or null if it will not say. */
+export function whereAmI(): Promise<{ lat: number; lng: number } | null> {
+	return new Promise((resolve) => {
+		if (!('geolocation' in navigator)) {
+			resolve(null);
+
+			return;
+		}
+
+		navigator.geolocation.getCurrentPosition(
+			(p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+			() => resolve(null),
+			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+		);
+	});
+}
+
+/** "Loaded 212 places nearby." — the line a fill leaves behind. */
+export function fillSummary(r: FillReply): string {
+	if (r.covered) return 'Places here were already loaded.';
+	const missed = r.failed.length > 0 ? ` (${r.failed.join(' and ')} did not answer)` : '';
+
+	return `Loaded ${r.written} ${r.written === 1 ? 'place' : 'places'} nearby${missed}.`;
 }
