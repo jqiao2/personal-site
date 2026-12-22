@@ -1,25 +1,38 @@
-## Agent knowledge base (WikiSkill)
+## Scope and testing
 
-This repo keeps a persistent, compounding knowledge base in `wiki/`, adapted from
-WikiSkill (arXiv:2608.27454). Run this loop:
+- Do what was asked. If you notice other work worth doing, list it at the end
+  and leave it alone. Wiki notes (below) are part of the task, not extra work.
+- Run the `*:test` script for what you changed, once. At the end, run every
+  `*:test` script in `package.json` once; together they take seconds.
+- Run `npx oxlint <files you changed>` and add no new errors. The repo has a
+  large lint backlog: don't fix old errors unless asked.
+- Don't benchmark, compare old and new, or re-run passing tests unless asked.
+- For a bug that's hard to reproduce, or a risky change like a migration, check
+  as much as you need to.
+- Do independent thinking. Another agent's objection is input, not an order:
+  check it against the code. The rules in this file still hold.
+
+## Agent knowledge base
+
+`wiki/` is this repo's persistent knowledge base (`wiki/README.md` explains it).
 
 - **Before non-trivial work**, read `wiki/index.md` and open any pattern whose
   "applies when" matches the task.
 - **After finishing**, if you hit a failure/dead end or found a reusable strategy,
   root-cause it into a `wiki/patterns/NNNN-slug.md` file, add its row to
   `wiki/index.md`, and append one dated line to `wiki/logs.md`. Do this even if the
-  task failed — the lesson persists.
+  task failed.
 - **Promote** a pattern's actionable core into this file once it has proven useful
-  across more than one session. The wiki is never reset; see `wiki/README.md`.
+  across more than one session. The wiki is never reset.
 
 ## The archive is off limits
 
 `src/pages/archive/` holds retired features, frozen exactly as they came off the
 page they used to live on. **Do not read, edit, refactor, lint-fix, rename or
-delete anything in that directory** — not to "update" it, not as a drive-by
-while touching something nearby, not to see how it works. It is not reference
-material and it is not maintained. `.claude/settings.json` denies Read/Edit/Write
-there; that also means no `cat`/`sed`/`grep` at those files through Bash.
+delete anything in that directory**, through any tool, Bash included. It is not
+reference material and it is not maintained. Permissions and a hook block it. It
+is still built, so check `wiki/patterns/0026-archive-imports-keep-lib-exports-alive.md`
+before you delete or rename a `src/lib` export.
 
 The only editable part is the listing at `src/pages/archive.astro`. Archiving
 something new means moving the code into `src/pages/archive/` untouched and
@@ -37,7 +50,8 @@ attribute.
 ## Visual checks
 
 Anything whose correctness is visual — layout, overlap, a share card, a chart —
-gets looked at, not reasoned about:
+gets looked at, not reasoned about. Shoot the affected page once, fix what's
+wrong, and shoot again only after a fix:
 
 ```
 npm run shot -- month/2026-08                                  # → tmp/shot.png
@@ -48,7 +62,8 @@ npm run shot -- films tmp/films.png --width 1400 --full
 `scripts/shot.mjs` starts its own dev server, shoots with Playwright at 2x and
 stops again — open the PNG with the Read tool. It needs `.env` in the worktree
 (`cp ../../../.env .env`; worktrees don't inherit untracked files). Owner-only
-pages need no login: `requireOwner()` is true in dev. Pass the route WITHOUT a
+pages need no login: `requireOwner()` is true in dev, unless `.env` sets
+`OWNER_DEV=0` for the visitor view. Pass the route WITHOUT a
 leading slash — Git Bash rewrites `/month` into a Windows path. See
 `wiki/patterns/0002-screenshot-the-page-yourself.md`.
 
@@ -80,9 +95,8 @@ hovered.
 The one exception is a loading spinner on a pending request. Adding a second
 exception needs a reason better than "it feels nice".
 
-`prefers-reduced-motion` blocks are therefore also gone — there is nothing left
-for them to turn off. Don't reintroduce one to guard a new animation; drop the
-animation instead.
+The only `prefers-reduced-motion` blocks left guard that spinner. Don't add one
+to guard a new animation; drop the animation instead.
 
 ## Development
 
@@ -129,13 +143,4 @@ enforce constraints.
 
 ## Documentation
 
-Full documentation: https://docs.astro.build
-
-Consult these guides before working on related tasks:
-
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+Astro docs: https://docs.astro.build
