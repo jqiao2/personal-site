@@ -3,6 +3,7 @@ import BackLink from '../../../components/BackLink.astro';
 import FilmLayout from '../../../layouts/FilmLayout.astro';
 import SiteHeader from '../../../components/SiteHeader.astro';
 import { getFilmList } from '../../../lib/film-lists';
+import { splitDescription } from '../../../lib/film-list-description';
 import { filterSentence } from '../../../lib/watched-filters';
 import { filterSummaryOf, watchedQueryFromParams } from '../../../lib/watched-params';
 import { starText } from '../../../lib/format';
@@ -24,6 +25,8 @@ if (!found) return new Response('List not found', { status: 404 });
 const { list, films, total } = found;
 
 const smart = list.query != null;
+
+const { intro, rest } = splitDescription(list.description ?? '');
 
 // A smart list describes itself with the grid's own filter sentence.
 const summary = smart
@@ -54,7 +57,8 @@ const arrangeable = isOwner && !smart && sort === '';
 
 			<div class="titleblock">
 				<h1>{list.name}</h1>
-				{list.description && <p class="desc">{list.description}</p>}
+				{intro && <p class="desc">{intro}</p>}
+				{rest && <p class="more" tabindex="0">{rest}</p>}
 				{summary.length > 0 ? (
 					<p class="sentence">
 						{summary.map((part) => <span class={part.em ? 'em' : undefined}>{part.t}</span>)}
@@ -70,7 +74,7 @@ const arrangeable = isOwner && !smart && sort === '';
 						<summary class="btn btn--ghost">Edit</summary>
 						<form id="edit-form" class="edit__form">
 							<input name="name" value={list.name} aria-label="Name" required />
-							<textarea name="description" rows="2" placeholder="Description" aria-label="Description">{list.description ?? ''}</textarea>
+							<textarea name="description" rows="5" placeholder="Description" aria-label="Description">{list.description ?? ''}</textarea>
 							<button type="submit" class="btn">Save</button>
 						</form>
 					</details>
@@ -183,6 +187,17 @@ const arrangeable = isOwner && !smart && sort === '';
 			max-width: 620px;
 			margin: 12px 0 0;
 			line-height: 1.5;
+		}
+		/* Keeps its line breaks, and scrolls so a long change log never buries the grid. */
+		.more {
+			white-space: pre-line;
+			font-size: 13px;
+			color: #a2857a;
+			max-width: 620px;
+			max-height: 130px;
+			overflow-y: auto;
+			margin: 12px 0 0;
+			line-height: 1.6;
 		}
 		.sub {
 			font-size: 13px;
