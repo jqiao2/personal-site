@@ -3,6 +3,7 @@ import BackLink from '../../components/BackLink.astro';
 import FilmLayout from '../../layouts/FilmLayout.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import { listFilmLists } from '../../lib/film-lists';
+import { splitDescription } from '../../lib/film-list-description';
 import { imageUrl } from '../../lib/tmdb';
 import { requireOwner } from '../../lib/auth';
 
@@ -59,7 +60,7 @@ const lists = await listFilmLists(isOwner);
 									{l.name}
 									{l.query != null && <span class="badge">Smart</span>}
 								</div>
-								{l.description && <p class="row__desc">{l.description}</p>}
+								{l.description && <p class="row__desc">{splitDescription(l.description).intro}</p>}
 								<div class="row__n">{l.total} {l.total === 1 ? 'film' : 'films'}</div>
 							</div>
 						</a>

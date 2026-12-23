@@ -2,6 +2,7 @@
 //
 //   node --import ./scripts/ts-hook.mjs scripts/film-list-sort.test.mjs
 import assert from 'node:assert/strict';
+import { splitDescription } from '../src/lib/film-list-description.ts';
 import { parseListSort, sortListFilms } from '../src/lib/film-list-sort.ts';
 
 const films = [
@@ -31,5 +32,13 @@ assert.equal(parseListSort('rating', false), '', 'hand-picked lists have no rati
 assert.equal(parseListSort('added', true), '', 'smart lists have no added date');
 
 assert.equal(parseListSort('nonsense', false), '');
+
+assert.deepEqual(splitDescription('One line.'), { intro: 'One line.', rest: '' });
+
+assert.deepEqual(
+	splitDescription('Intro.\r\n\r\nChanges:\r\nJanuary 4, 2027: added A'),
+	{ intro: 'Intro.', rest: 'Changes:\nJanuary 4, 2027: added A' },
+	'the log is split off with its line breaks',
+);
 
 console.log('film-list-sort: ok');
