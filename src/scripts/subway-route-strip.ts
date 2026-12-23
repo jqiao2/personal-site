@@ -181,15 +181,52 @@ export function routeStrip(edges: StripEdge[], roots: string[] = [], pos?: (id: 
 		return height.get(u)!;
 	};
 
-	const below = (u: string, col: number) => {
-		const ks = (kids.get(u) ?? []).toSorted((p, q) => tall(p) - tall(q));
+	// a branch's far end: down its tallest kids
+	const far = (u: string): string => {
+		const ks = kids.get(u) ?? [];
 
-		ks.forEach((k, i) => hang(k, i === ks.length - 1 ? col : col + 1));
+		return ks.length ? far(ks.reduce((p, q) => (tall(q) > tall(p) ? q : p))) : u;
 	};
 
-	const hang = (u: string, col: number) => {
-		rows.push({ id: u, col });
-		below(u, col);
+	// how far east a station is, for a tree that runs west to east from its first
+	// terminal to its farthest station (the LIRR's); a north-south tree (NJ
+	// Transit's, Metro-North's) keeps every branch below its junction
+	let along: (id: string) => number = () => 0;
+
+	if (pos && tops.length) {
+		const [e0, n0] = pos(tops[0]), [e1, n1] = pos(far(tops[0]));
+
+		if (Math.abs(e1 - e0) > Math.abs(n1 - n0)) along = (id) => (pos(id)[0] - e0) * Math.sign(e1 - e0);
+	}
+
+	const sorted = (u: string) => (kids.get(u) ?? []).toSorted((p, q) => tall(p) - tall(q));
+
+	const below = (u: string, col: number, out: StripRow[], skip: string[] = []) => {
+		const ks = sorted(u);
+
+		ks.forEach((k, i) => {
+			if (!skip.includes(k)) hang(k, i === ks.length - 1 ? col : col + 1, out);
+		});
+	};
+
+	// a branch with no branches of its own
+	const plain = (u: string): boolean => (kids.get(u) ?? []).length <= 1 && (kids.get(u) ?? []).every(plain);
+
+	// a plain branch whose far end lies back up the run from its junction (Long
+	// Island City from Woodside, Atlantic Terminal from Jamaica) is listed above
+	// the junction, far end first, flowing down into it; the rest hang below (a
+	// branch that branches again would read upside down turned over)
+	const hang = (u: string, col: number, out: StripRow[]) => {
+		const back = sorted(u).slice(0, -1).filter((k) => plain(k) && along(far(k)) < along(u));
+
+		for (const k of back) {
+			const sub: StripRow[] = [];
+			hang(k, col + 1, sub);
+			out.push(...sub.reverse());
+		}
+
+		out.push({ id: u, col });
+		below(u, col, out, back);
 	};
 
 	// the first terminal heads the strip, the others just under it a column over
@@ -197,8 +234,8 @@ export function routeStrip(edges: StripEdge[], roots: string[] = [], pos?: (id: 
 	if (tops.length) {
 		rows.push({ id: tops[0], col: 0 });
 
-		for (const r of tops.slice(1)) hang(r, 1);
-		below(tops[0], 0);
+		for (const r of tops.slice(1)) hang(r, 1, rows);
+		below(tops[0], 0, rows);
 	}
 
 	// one run per connected piece (a line with a gap draws as two)
