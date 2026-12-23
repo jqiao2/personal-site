@@ -23,6 +23,7 @@
 // beyond the price row. Rendering this component without PlaceEditor on the
 // same page would leave it unstyled.
 import { PRICE_BANDS } from '../lib/restaurants';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	place: {
@@ -43,7 +44,7 @@ interface Props {
 const { place } = Astro.props;
 ---
 
-<script type="application/json" id="place-details-config" set:html={JSON.stringify(place)} />
+<script type="application/json" id="place-details-config" set:html={jsonForScript(place)} />
 
 <div class="pe" id="place-details" hidden>
 	<div class="pe__backdrop" data-pd-close></div>

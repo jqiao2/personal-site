@@ -110,6 +110,7 @@ const arrangeable = isOwner && !smart && sort === '';
 								class={poster ? 'tile' : 'tile tile--noimg'}
 								href={`/films/movie/${f.tmdb_id}`}
 								draggable={arrangeable ? 'false' : undefined}
+								aria-keyshortcuts={arrangeable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
 							>
 								{poster && (
 									<img
@@ -127,8 +128,6 @@ const arrangeable = isOwner && !smart && sort === '';
 							</a>
 							{arrangeable && (
 								<div class="cell__tools">
-									<button type="button" data-move="-1" aria-label={`Move ${f.title} earlier`}>←</button>
-									<button type="button" data-move="1" aria-label={`Move ${f.title} later`}>→</button>
 									<button type="button" data-remove aria-label={`Remove ${f.title}`}>✕</button>
 								</div>
 							)}
@@ -354,7 +353,7 @@ const arrangeable = isOwner && !smart && sort === '';
 		.cell[draggable='true'] {
 			cursor: grab;
 		}
-		.cell--dragging {
+		.cell.is-dragging {
 			opacity: 0.35;
 		}
 		.grid {
@@ -456,6 +455,8 @@ const arrangeable = isOwner && !smart && sort === '';
 	</style>
 
 	<script>
+		import { dragReorder } from '../../../scripts/drag-reorder';
+
 		const owner = document.getElementById('owner');
 
 		if (owner) {
@@ -488,47 +489,12 @@ const arrangeable = isOwner && !smart && sort === '';
 
 			const order = () => [...(grid?.querySelectorAll<HTMLElement>('.cell') ?? [])].map((c) => Number(c.dataset.tmdb));
 
-			const saveOrder = () =>
-				sendJson('/api/films/lists/items', 'PUT', JSON.stringify({ listId, tmdbIds: order() }));
-
-			// Drag a poster onto another to move it there. Cells move as the drag passes
-			// over them, so the drop lands where the gap already is; the arrows below stay
-			// for keyboards and touch screens without drag and drop.
-			let dragging: HTMLElement | null = null;
-			let before = '';
-
-			grid?.addEventListener('dragstart', (e) => {
-				const cell = e.target instanceof Element ? e.target.closest<HTMLElement>('.cell[draggable="true"]') : null;
-
-				if (!cell || !e.dataTransfer) return;
-				dragging = cell;
-				before = order().join();
-				e.dataTransfer.effectAllowed = 'move';
-				// Firefox won't start a drag that carries no data.
-				e.dataTransfer.setData('text/plain', cell.dataset.tmdb ?? '');
-				cell.classList.add('cell--dragging');
-			});
-
-			grid?.addEventListener('dragover', (e) => {
-				if (!dragging) return;
-				e.preventDefault();
-				const over = e.target instanceof Element ? e.target.closest<HTMLElement>('.cell') : null;
-
-				if (!over || over === dragging) return;
-
-				if (dragging.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING) over.after(dragging);
-				else over.before(dragging);
-			});
-
-			grid?.addEventListener('drop', (e) => e.preventDefault());
-
-			grid?.addEventListener('dragend', () => {
-				if (!dragging) return;
-				dragging.classList.remove('cell--dragging');
-				dragging = null;
-
-				if (order().join() !== before) void saveOrder();
-			});
+			// Drag a poster onto another to move it there.
+			if (grid) {
+				dragReorder(grid, '.cell[draggable="true"]', () => {
+					void sendJson('/api/films/lists/items', 'PUT', JSON.stringify({ listId, tmdbIds: order() }));
+				});
+			}
 
 			grid?.addEventListener('click', async (e) => {
 				const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.cell__tools button') : null;
@@ -536,19 +502,9 @@ const arrangeable = isOwner && !smart && sort === '';
 
 				if (!btn || !cell) return;
 
-				if (btn.hasAttribute('data-remove')) {
-					const url = `/api/films/lists/items?listId=${listId}&tmdbId=${cell.dataset.tmdb}`;
+				const url = `/api/films/lists/items?listId=${listId}&tmdbId=${cell.dataset.tmdb}`;
 
-					if ((await fetch(url, { method: 'DELETE' })).ok) cell.remove();
-
-					return;
-				}
-
-				if (btn.dataset.move === '-1') cell.previousElementSibling?.before(cell);
-				else cell.nextElementSibling?.after(cell);
-				btn.focus();
-
-				await saveOrder();
+				if ((await fetch(url, { method: 'DELETE' })).ok) cell.remove();
 			});
 
 			// --- Add a film: debounced TMDB search, click a result to add it ---

@@ -5,7 +5,7 @@
 // the grid uses — so "everything starring Scarlett Johansson" is exactly what the
 // grid shows for `?actor=Scarlett+Johansson`, today and after the next log.
 import { z } from 'astro/zod';
-import { listWatchedPage, type WatchlistTile } from './films';
+import { ensureMovieCached, listWatchedPage, type WatchlistTile } from './films';
 import { supabaseAdmin, supabasePublic } from './supabase';
 import { watchedQueryFromParams } from './watched-params';
 
@@ -62,6 +62,20 @@ async function filmsOf(list: FilmList, isOwner: boolean, limit: number): Promise
 
 	// The client types a to-one embed as an array; it arrives as one object.
 	const films = itemRows.parse(data ?? []).map((r) => ({ ...r.movies, added_at: r.added_at }));
+
+	// Lists written straight to the database (the Oscars death race) can hold films
+	// TMDB hasn't been asked about: a title and an old last_synced_at, no poster.
+	// The owner's visit fills those in; a visitor never writes.
+	if (isOwner) {
+		await Promise.all(
+			films.map(async (f) => {
+				if (f.poster_path) return;
+				const { title, release_year, poster_path } = await ensureMovieCached(f.tmdb_id);
+
+				Object.assign(f, { title, release_year, poster_path });
+			}),
+		);
+	}
 
 	return { films, total: count ?? 0 };
 }

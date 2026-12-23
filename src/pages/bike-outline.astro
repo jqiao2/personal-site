@@ -14,6 +14,7 @@
 import Layout from '../layouts/Layout.astro';
 import { PROFILES } from '../lib/bike-route';
 import { requireOwner } from '../lib/auth';
+import { jsonForScript } from '../lib/json-script';
 
 export const prerender = false;
 
@@ -123,7 +124,7 @@ const key = import.meta.env.PUBLIC_MAPTILER_KEY ?? '';
 	</div>
 </Layout>
 
-<script type="application/json" id="bo-config" set:html={JSON.stringify({ key })} is:inline />
+<script type="application/json" id="bo-config" set:html={jsonForScript({ key })} is:inline />
 
 <script>
 	import * as maplibregl from 'maplibre-gl';

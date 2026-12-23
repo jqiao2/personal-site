@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { requireOwner } from '../../../../../lib/auth';
 import { json, apiError } from '../../../../../lib/http';
-import { addPhotos, reorderPhotos, uploadPhoto } from '../../../../../lib/restaurants';
+import { addPhotos, photoExtension, reorderPhotos, uploadPhoto } from '../../../../../lib/restaurants';
 
 export const prerender = false;
 
@@ -50,7 +50,9 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
 	for (const file of files) {
 		if (file.size > MAX_BYTES) return apiError(`${file.name} is larger than 4 MB`, 413);
 
-		if (!file.type.startsWith('image/')) return apiError(`${file.name} is not an image`, 415);
+		if (!photoExtension(file.type)) {
+			return apiError(`${file.name} is not a JPEG, PNG, WebP, AVIF or HEIC image`, 415);
+		}
 	}
 
 	try {

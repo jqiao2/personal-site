@@ -7,6 +7,7 @@
 import Layout from '../../../layouts/Layout.astro';
 import { requireOwner } from '../../../lib/auth';
 import { listCropPosters } from '../../../lib/flight-poster-crops';
+import { jsonForScript } from '../../../lib/json-script';
 
 export const prerender = false;
 
@@ -96,7 +97,7 @@ const sources = [...new Set(posters.map((p) => p.source))].sort();
 	}
 </Layout>
 
-<script type="application/json" id="poster-crop-data" set:html={JSON.stringify(posters)} is:inline />
+<script type="application/json" id="poster-crop-data" set:html={jsonForScript(posters)} is:inline />
 
 <script>
 	import { startCropEditor } from '../../../scripts/poster-crop';

@@ -61,6 +61,7 @@ import {
 import { requireOwner } from '../../lib/auth';
 import { isPinned } from '../../lib/pins';
 import { mealsForActivity, mealsNear, setLinks, shortDay, withLinked } from '../../lib/activity-meals';
+import { stripRideMovieNote } from '../../lib/ride-movies';
 import PinButton from '../../components/PinButton.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import { sportMeta, sportIcon, formatStat, SPORTS, type StatKey, type StatRow } from '../../lib/sports';
@@ -70,18 +71,6 @@ import { timeInZones, HR_ZONES, POWER_ZONES } from '../../lib/zones';
 import { ALPINE, exertionInk, EXERTION_METHOD_LABEL as METHOD_LABEL } from '../../lib/activity-tokens';
 
 export const prerender = false;
-
-// Drop a hand-typed "Ride movie: …" line from notes once the film is linked —
-// the link carries it structurally, so keeping the line just duplicates it.
-// Removes the whole matching line and collapses the blank gap it leaves.
-function stripRideMovieNote(notes: string): string {
-	return notes
-		.split('\n')
-		.filter((line) => !/^\s*ride\s*movie\s*[:\-–]/i.test(line))
-		.join('\n')
-		.replace(/\n{3,}/g, '\n\n')
-		.trim();
-}
 
 const id = Number(Astro.params.id);
 
@@ -133,16 +122,47 @@ if (Astro.request.method === 'POST') {
 		const raw = String(form.get('movie_tmdb_id') ?? '').trim();
 		const tmdbId = raw === '' ? null : Number(raw);
 
-		const movie: { movieTmdbId: number | null; movieTitle?: string } =
+		let movie: {
+			movieTmdbId: number | null;
+			movieTitle?: string;
+			extraMovies?: { tmdb_id: number; title: string }[];
+		} =
 			Number.isInteger(tmdbId) && (tmdbId as number) > 0
 				? { movieTmdbId: tmdbId as number, movieTitle: String(form.get('movie_title') ?? '') }
 				: { movieTmdbId: null };
+
+		// More films than the first (a ride across two): one ticked box each, the
+		// same unticked-means-removed shape as the meals. The marker is only on the
+		// form when there were any, so a ride with one film never writes the column.
+		if (form.has('extra_movie_links')) {
+			const extras = form
+				.getAll('extra_movie')
+				.map((v) => {
+					try {
+						const m = JSON.parse(String(v));
+
+						return Number.isInteger(m.tmdb_id) && m.tmdb_id > 0 ? { tmdb_id: m.tmdb_id, title: String(m.title ?? '') } : null;
+					} catch {
+						return null;
+					}
+				})
+				.filter((m): m is { tmdb_id: number; title: string } => m != null);
+
+			// Removing the first film moves the next one up rather than leaving
+			// a second film with no first.
+			if (movie.movieTmdbId == null && extras.length) {
+				const [next, ...rest] = extras;
+				movie = { movieTmdbId: next.tmdb_id, movieTitle: next.title, extraMovies: rest };
+			} else {
+				movie.extraMovies = extras;
+			}
+		}
 
 		// Once a film is linked, the hand-typed "Ride movie: …" note is redundant —
 		// the link carries it structurally — so strip that line on save.
 		let notes = String(form.get('notes') ?? '');
 
-		if (movie.movieTmdbId != null) notes = stripRideMovieNote(notes);
+		if (movie.movieTmdbId != null) notes = stripRideMovieNote(notes) ?? '';
 		await updateActivity(id, {
 			title,
 			notes,
@@ -610,6 +630,13 @@ const exInk = exertionInk(activity.exertion);
 									hidden={Boolean(activity.movie_tmdb_id)}
 								/>
 								<ul class="movie-results" id="movie-results" hidden></ul>
+								{activity.extra_movies.length > 0 && <input type="hidden" name="extra_movie_links" value="1" />}
+								{activity.extra_movies.map((m) => (
+									<label class="edit__toggle">
+										<input type="checkbox" name="extra_movie" value={JSON.stringify(m)} checked />
+										<span>{m.title}</span>
+									</label>
+								))}
 							</div>
 						)}
 
@@ -688,6 +715,11 @@ const exInk = exertionInk(activity.exertion);
 									<span aria-hidden="true">🎬</span> {activity.movie_title || 'Ride movie'}
 								</a>
 							)}
+							{activity.extra_movies.map((m) => (
+								<a class="head__movie" href={`/films/movie/${m.tmdb_id}`}>
+									<span aria-hidden="true">🎬</span> {m.title}
+								</a>
+							))}
 							{linkedMeals.map((m) => (
 								<a class="head__movie" href={`/restaurants/diary/${m.id}`}>
 									<span aria-hidden="true">🍽</span> {m.restaurant_name}

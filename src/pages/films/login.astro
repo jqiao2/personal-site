@@ -82,11 +82,30 @@ if (await requireOwner(Astro.cookies)) return Astro.redirect('/films/new');
 		});
 
 		if (res.ok) {
-			const params = new URLSearchParams(window.location.search);
-			window.location.href = params.get('redirect') || '/films/new';
+			window.location.href = returnPath();
 		} else {
+			err.textContent =
+				res.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Incorrect password.';
 			err.hidden = false;
 			pw.select();
 		}
 	});
+
+	/**
+	 * Where to go once logged in: the page that sent you here, as long as it is a
+	 * page on this site. Anything else (another host, a protocol-relative `//`
+	 * address, a `javascript:` URL) would turn a crafted login link into a way to
+	 * run someone else's code the moment you're signed in, so it falls back to
+	 * the composer. `next` is the older spelling some pages still send.
+	 */
+	function returnPath(): string {
+		const params = new URLSearchParams(window.location.search);
+		const wanted = params.get('redirect') ?? params.get('next') ?? '';
+
+		if (!wanted.startsWith('/') || wanted.startsWith('//') || wanted.startsWith('/\\')) return '/films/new';
+
+		const url = new URL(wanted, window.location.origin);
+
+		return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '/films/new';
+	}
 </script>

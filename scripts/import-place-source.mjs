@@ -9,7 +9,20 @@
 //   node --env-file=.env scripts/import-place-source.mjs dohmh --commit
 //   node --env-file=.env scripts/import-place-source.mjs nys --commit
 //   node --env-file=.env scripts/import-place-source.mjs overture --bbox nyc --commit
+//   node --env-file=.env scripts/import-place-source.mjs overture --near "Lisbon, Portugal" --commit
+//   node --env-file=.env scripts/import-place-source.mjs osm --near "Cape May, NJ" --commit
 //   node --env-file=.env scripts/import-place-source.mjs foursquare --bbox nyc --commit
+//
+// Overture and OSM go through src/lib, the same readers the site's "load places
+// near me" uses, so run this with the ts-hook (the npm scripts do):
+//   npm run places:import -- overture --near "Mexico City" --commit
+//   npm run places:refresh            (every source and city already imported)
+//
+// --near geocodes a place name to its bounding box with Nominatim: a town gives
+// the town, a city the city. Give --bbox w,s,e,n when that is too big or small.
+//
+// --prune, with --commit, deletes this source's rows in the box that this run
+// did not see: places that closed or left the source since the last import.
 //
 // Dry run by default: it fetches, reports what it would write, and stops.
 //
@@ -46,6 +59,10 @@ const limit = Number(flagValue('--limit') ?? 0) || null;
 
 const bboxName = flagValue('--bbox') ?? 'nyc';
 
+const nearName = flagValue('--near');
+
+const prune = flags.includes('--prune');
+
 function flagValue(name) {
 	const i = flags.indexOf(name);
 
@@ -64,7 +81,37 @@ const BOXES = {
 	seattle: [-122.47, 47.40, -122.10, 47.78],
 };
 
-function box(name) {
+/** Set once, by `resolveBox`, before any source reads it. */
+let resolved = null;
+
+function box() {
+	if (!resolved) throw new Error('box read before it was resolved');
+
+	return resolved;
+}
+
+/** A place name → its bounding box, from Nominatim. */
+async function geocodeBox(q) {
+	const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, {
+		headers: { 'user-agent': 'jasonqiao.com restaurant log (https://jasonqiao.com)' },
+	});
+
+	if (!res.ok) throw new Error(`Nominatim answered ${res.status}`);
+	const [hit] = await res.json();
+
+	if (!hit) throw new Error(`Nominatim does not know "${q}"`);
+	// Nominatim's order is south, north, west, east.
+	const [s, n, w, e] = hit.boundingbox.map(Number);
+	process.stderr.write(`  ${hit.display_name}\n  box ${[w, s, e, n].map((v) => v.toFixed(3)).join(',')}\n`);
+
+	return [w, s, e, n];
+}
+
+async function resolveBox() {
+	resolved = nearName ? await geocodeBox(nearName) : namedBox(bboxName);
+}
+
+function namedBox(name) {
 	if (BOXES[name]) return BOXES[name];
 	const parts = name.split(',').map(Number);
 
@@ -240,39 +287,21 @@ async function fromNys() {
 // ---------------------------------------------------------------------------
 
 /**
- * The newest Overture release, from the bucket's own listing.
- *
- * Pinning a release in the source would mean editing this file to get newer
- * data, and asking for "latest" is one HTTP request.
+ * Overture, read off the public bucket by src/lib/overture.ts: only the row
+ * groups whose bbox statistics overlap the box are fetched. Pure JavaScript
+ * (hyparquet), so it needs no DuckDB, unlike Foursquare below.
  */
-async function overtureRelease() {
-	const res = await fetchRetry(
-		'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/?list-type=2&prefix=release/&delimiter=/',
-	);
+async function fromOverture() {
+	const { overtureInBox } = await import('../src/lib/overture.ts');
 
-	const xml = await res.text();
-	const releases = [...xml.matchAll(/<Prefix>release\/([^</]+)\/<\/Prefix>/g)].map((m) => m[1]);
-
-	if (releases.length === 0) throw new Error('could not list Overture releases');
-
-	return releases.sort().at(-1);
+	return overtureInBox(box(), (done, total) => process.stderr.write(`  row groups ${done}/${total}\r`));
 }
 
-async function listKeys(prefix) {
-	const keys = [];
-	let token = '';
+/** OpenStreetMap via Overpass, by src/lib/osm-places.ts. Keep boxes town-sized. */
+async function fromOsm() {
+	const { osmInBox } = await import('../src/lib/osm-places.ts');
 
-	do {
-		const url =
-			`https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/?list-type=2&prefix=${encodeURIComponent(prefix)}` +
-			(token ? `&continuation-token=${encodeURIComponent(token)}` : '');
-
-		const xml = await (await fetchRetry(url)).text();
-		keys.push(...[...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]));
-		token = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1] ?? '';
-	} while (token);
-
-	return keys.filter((k) => k.endsWith('.parquet'));
+	return osmInBox(box(), 120_000);
 }
 
 async function duck() {
@@ -282,92 +311,6 @@ async function duck() {
 	await c.run('install httpfs; load httpfs;');
 
 	return c;
-}
-
-async function fromOverture() {
-	const [w, s, e, n] = box(bboxName);
-	const release = await overtureRelease();
-	process.stderr.write(`  overture release ${release}\n`);
-	const keys = await listKeys(`release/${release}/theme=places/type=place/`);
-	process.stderr.write(`  ${keys.length} parquet files; reading the ones overlapping the box\n`);
-	const c = await duck();
-
-	const rows = [];
-
-	for (const [i, key] of keys.entries()) {
-		const url = `https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/${key}`;
-		process.stderr.write(`  [${i + 1}/${keys.length}] ${key.split('/').pop().slice(0, 24)}…`);
-		const started = Date.now();
-
-		// `addresses` is a LIST of structs and `bbox` carries the per-row-group
-		// statistics that make this cheap — a file holding nothing in the box
-		// costs one footer read rather than a gigabyte.
-		//
-		// THE FILTER IS THE TAXONOMY ROOT, NOT A LIST OF CATEGORY NAMES. The
-		// 2026-09 release replaced `categories` with `taxonomy`, and the old
-		// substring list ("restaurant", "food", plus eleven names) had been
-		// dropping delis, bagel shops, sandwich shops, steakhouses and cocktail
-		// bars — about ten thousand NYC places. Everything under `food_and_drink`
-		// is somewhere you eat or drink; groceries and liquor stores sit under
-		// `shopping` and stay out. See wiki/patterns/0028.
-		const q = `
-			select id,
-			       names.primary            as name,
-			       bbox.xmin                as lng,
-			       bbox.ymin                as lat,
-			       taxonomy.primary         as category,
-			       addresses[1].freeform    as address,
-			       addresses[1].locality    as locality,
-			       addresses[1].region      as region,
-			       addresses[1].country     as country,
-			       websites[1]              as website,
-			       phones[1]                as phone
-			from read_parquet('${url}')
-			where bbox.xmin between ${w} and ${e} and bbox.ymin between ${s} and ${n}
-			  and (operating_status is null or operating_status = 'open')
-			  and taxonomy.hierarchy[1] = 'food_and_drink'
-		`;
-
-		// One retry: httpfs times out on these gigabyte files often enough that
-		// dropping a NYC-overlapping one on a single flake would lose real places.
-		let found = null;
-
-		for (let attempt = 0; attempt < 2 && found === null; attempt++) {
-			try {
-				found = (await c.runAndReadAll(q)).getRowObjects();
-			} catch (err) {
-				if (attempt === 1) process.stderr.write(` failed: ${String(err).slice(0, 80)}\n`);
-			}
-		}
-
-		if (found) {
-			rows.push(...found);
-			process.stderr.write(` ${found.length} (${((Date.now() - started) / 1000).toFixed(1)}s)\n`);
-		}
-
-		if (limit && rows.length >= limit) break;
-	}
-
-	return rows
-		.values()
-		.filter((r) => r.name)
-		.map((r) => ({
-			source: 'overture',
-			source_id: String(r.id),
-			name: String(r.name).trim(),
-			name_norm: normalize(String(r.name)),
-			lat: Number(r.lat),
-			lng: Number(r.lng),
-			address: r.address ?? null,
-			locality: r.locality ?? null,
-			city: r.locality ?? null,
-			region: r.region ?? null,
-			country: r.country ?? null,
-			cuisines: r.category ? [tidy(String(r.category).replace(/_/g, ' '))].filter(Boolean) : [],
-			phone: r.phone ?? null,
-			website: r.website ?? null,
-		}))
-		.toArray();
 }
 
 /**
@@ -387,7 +330,7 @@ async function fromOverture() {
  * for. The query below is otherwise correct.
  */
 async function fromFoursquare() {
-	const [w, s, e, n] = box(bboxName);
+	const [w, s, e, n] = box();
 	const c = await duck();
 	const HF = 'https://huggingface.co/api/datasets/foursquare/fsq-os-places/tree/main';
 	const releases = await (await fetch(`${HF}/release`)).json();
@@ -435,14 +378,20 @@ async function fromFoursquare() {
 // The run
 // ---------------------------------------------------------------------------
 
-const SOURCES = { dohmh: fromDohmh, nys: fromNys, overture: fromOverture, foursquare: fromFoursquare };
+const SOURCES = { dohmh: fromDohmh, nys: fromNys, overture: fromOverture, osm: fromOsm, foursquare: fromFoursquare };
 
 if (!sourceName || !SOURCES[sourceName]) {
-	console.error(`usage: node --env-file=.env scripts/import-place-source.mjs <${Object.keys(SOURCES).join('|')}> [--bbox nyc] [--commit]`);
+	console.error(
+		`usage: npm run places:import -- <${Object.keys(SOURCES).join('|')}> [--bbox nyc | --near "Town, Country"] [--commit] [--prune]`,
+	);
 	process.exit(1);
 }
 
-const rows = await SOURCES[sourceName]();
+await resolveBox();
+
+const startedAt = new Date().toISOString();
+
+const rows = (await SOURCES[sourceName]()).slice(0, limit ?? undefined);
 
 console.error(`\n${rows.length} places from ${sourceName}.`);
 
@@ -473,7 +422,7 @@ const CHUNK = 500;
 let written = 0;
 
 for (let i = 0; i < rows.length; i += CHUNK) {
-	const slice = rows.slice(i, i + CHUNK).map(({ on: _on, ...r }) => ({ ...r, imported_at: new Date().toISOString() }));
+	const slice = rows.slice(i, i + CHUNK).map(({ on: _on, ...r }) => ({ ...r, imported_at: startedAt }));
 	// Retry the write too: a single dropped connection here used to lose 500
 	// places silently, since the loop moved on rather than trying again.
 	let error = null;
@@ -496,3 +445,30 @@ for (let i = 0; i < rows.length; i += CHUNK) {
 }
 
 console.error(`\n${written} rows in place_sources for ${sourceName}.`);
+
+// Places this source no longer lists: everything of this source, in the box,
+// that the run just now did not touch. Only after a run that wrote everything
+// it read, or a flaky chunk would delete what it failed to refresh.
+if (prune) {
+	if (written !== rows.length) {
+		console.error('not pruning: some chunks failed, so their rows would be lost.');
+		process.exit(1);
+	}
+
+	// dohmh and nys are whole-city lists, read without a box.
+	let del = db.from('place_sources').delete({ count: 'exact' }).eq('source', sourceName).lt('imported_at', startedAt);
+
+	if (sourceName !== 'dohmh' && sourceName !== 'nys') {
+		const [w, s, e, n] = box();
+		del = del.gte('lng', w).lte('lng', e).gte('lat', s).lte('lat', n);
+	}
+
+	const { count, error } = await del;
+
+	if (error) {
+		console.error(`prune failed: ${error.message}`);
+		process.exit(1);
+	}
+
+	console.error(`${count ?? 0} rows no longer in ${sourceName} removed.`);
+}

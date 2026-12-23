@@ -1024,8 +1024,12 @@ export async function getDiaryEntry(
 	let data: unknown = null;
 	let lastError: { code?: string; message?: string } | null = null;
 
+	// The private note isn't granted to the anon role (0089), so the owner's
+	// read goes through the service role. A visitor's stays on the anon key.
+	const db = includePrivate ? supabaseAdmin : supabasePublic;
+
 	for (const cols of tiers) {
-		const res = await supabasePublic
+		const res = await db
 			.from('logs')
 			.select(cols)
 			.eq('id', id)

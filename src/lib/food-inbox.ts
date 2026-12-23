@@ -3,7 +3,7 @@
 // that happens to them afterwards. Every call runs on the service role, so every
 // caller is behind requireOwner().
 import { boxAround, groupMeals, meters, type InboxPhoto, type Meal } from './food-inbox-group';
-import { normalize, SOURCE_LABELS, titleCaseName } from './gazetteer';
+import { mergeSamePlaces, normalize, SOURCE_LABELS, titleCaseName, type SourceKey } from './gazetteer';
 import type { GeoHit } from './place-lookup';
 import { addPhotos, previousVisits, uploadPhoto, type PreviousVisit } from './restaurants';
 import { supabaseAdmin, supabasePublic } from './supabase';
@@ -112,7 +112,7 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 			.lte('lng', box.east),
 		supabasePublic
 			.from('place_sources')
-			.select('source, name, lat, lng, address, locality, city, region, country, cuisines')
+			.select('source, name, lat, lng, address, locality, city, region, country, cuisines, phone')
 			.gte('lat', box.south)
 			.lte('lat', box.north)
 			.gte('lng', box.west)
@@ -143,8 +143,8 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 		};
 	});
 
-	// Three sources name the same kitchen three times; the nearest stands for
-	// all of them, and the log's own row beats any.
+	// Three sources name the same kitchen three times: fold them into one row
+	// that names all three. The log's own row beats any of them.
 	const seen = new Set(mine.map((s) => normalize(s.place.name)));
 	const others: NewSuggestion[] = [];
 
@@ -152,23 +152,43 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 		.map((s) => ({ ...s, distance: meters(point, s) }))
 		.sort((a, b) => a.distance - b.distance);
 
-	for (const s of byDistance) {
-		const key = normalize(s.name);
+	// SAFETY: `place_sources.source` is checked by a constraint to the keys
+	// of SOURCE_LABELS (migrations 0032 and 0067).
+	const merged = mergeSamePlaces(
+		byDistance.map((s, i) => ({
+			id: i,
+			source: s.source as SourceKey,
+			sources: [s.source as SourceKey],
+			sourceLabel: new Map<string, string>(Object.entries(SOURCE_LABELS)).get(s.source) ?? s.source,
+			name: /[a-z]/.test(s.name) ? s.name : titleCaseName(s.name),
+			lat: s.lat,
+			lng: s.lng,
+			address: s.address,
+			locality: s.locality,
+			city: s.city,
+			region: s.region,
+			country: s.country,
+			cuisines: s.cuisines ?? [],
+			phone: s.phone,
+			website: null,
+			distance: s.distance,
+		})),
+	);
 
-		if (seen.has(key)) continue;
-		seen.add(key);
-		const name = /[a-z]/.test(s.name) ? s.name : titleCaseName(s.name);
-		const sourceLabel = new Map<string, string>(Object.entries(SOURCE_LABELS)).get(s.source) ?? s.source;
+	for (const s of merged) {
+		if (s.aliases.some((a) => seen.has(normalize(a)))) continue;
+		s.aliases.forEach((a) => seen.add(normalize(a)));
 
 		others.push({
 			kind: 'new',
-			distance: s.distance,
-			label: sourceLabel,
+			distance: s.distance ?? meters(point, s),
+			label: s.sourceLabel,
 			hit: {
 				source: s.source,
-				sourceLabel,
-				name,
-				display: [name, s.address, s.locality].filter(Boolean).join(', '),
+				sources: s.sources,
+				sourceLabel: s.sourceLabel,
+				name: s.name,
+				display: [s.name, s.address, s.locality].filter(Boolean).join(', '),
 				lat: s.lat,
 				lng: s.lng,
 				neighborhood: s.locality,
@@ -176,7 +196,7 @@ export async function suggestPlaces(point: { lat: number; lng: number }): Promis
 				stateRegion: s.region,
 				country: s.country,
 				kind: null,
-				cuisines: s.cuisines ?? [],
+				cuisines: s.cuisines,
 				address: s.address ?? '',
 				precise: true,
 			},

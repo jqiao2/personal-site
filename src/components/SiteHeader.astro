@@ -387,7 +387,7 @@ const ownDrawerWide = !sidebar && sectionNav(theme, pathname, owner).length > 0;
 		display: none;
 	}
 
-	/* Owner-facing nav (Recipes, the Journal tab's link to the month in review).
+	/* Owner-facing nav (the Journal tab's link to the month in review).
 	   Same client-side trick, inverted: rendered for everyone so the page stays
 	   one cacheable static file, then hidden until the inline script above marks
 	   html[data-owner] before paint — so the owner sees it with no flash and a

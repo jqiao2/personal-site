@@ -1,5 +1,6 @@
 ---
 import type { TastePoint } from '../lib/film-taste';
+import { jsonForScript } from '../lib/json-script';
 
 interface Props {
 	points: TastePoint[];
@@ -23,7 +24,7 @@ const avg = rated.length ? rated.reduce((s, p) => s + (p.r ?? 0), 0) / rated.len
 			</div>
 		</div>
 		<div class="taste__stage" data-taste data-avg={avg.toFixed(3)}>
-			<script type="application/json" data-taste-points set:html={JSON.stringify(points)} />
+			<script type="application/json" data-taste-points set:html={jsonForScript(points)} />
 			<a class="taste__tip" hidden></a>
 		</div>
 	</section>

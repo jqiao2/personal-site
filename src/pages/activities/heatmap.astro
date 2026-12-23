@@ -40,6 +40,7 @@ import SiteHeader from '../../components/SiteHeader.astro';
 import { ALPINE } from '../../lib/activity-tokens';
 import { ACTIVITY_MAP_TOKENS } from '../../lib/activity-map';
 import { TILE_FEET } from '../../lib/heatmap';
+import { jsonForScript } from '../../lib/json-script';
 
 export const prerender = false;
 
@@ -99,7 +100,7 @@ const config = { key, tokens: ACTIVITY_MAP_TOKENS, isOwner };
 	</div>
 </ActivityLayout>
 
-<script type="application/json" id="heatmap-config" set:html={JSON.stringify(config)} is:inline />
+<script type="application/json" id="heatmap-config" set:html={jsonForScript(config)} is:inline />
 
 <script>
 	import * as maplibregl from 'maplibre-gl';

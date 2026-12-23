@@ -26,6 +26,9 @@ const API_BASE = 'https://www.strava.com/api/v3';
 // activities too, not just the public ones — this athlete keeps most private.
 export const STRAVA_SCOPE = 'read,activity:read_all';
 
+/** Cookie holding the OAuth `state` between ./authorize and ./callback. */
+export const OAUTH_STATE_COOKIE = 'strava_oauth_state';
+
 function clientId(): string {
 	const v = (import.meta.env ?? process.env).STRAVA_CLIENT_ID;
 
@@ -101,13 +104,14 @@ async function writeTokens(t: TokenResponse, scope: string | null): Promise<void
 
 /** The consent URL to send the owner to. `redirectUri` must live under the
  *  callback domain registered on the Strava app. */
-export function authorizeUrl(redirectUri: string): string {
+export function authorizeUrl(redirectUri: string, state: string): string {
 	const p = new URLSearchParams({
 		client_id: clientId(),
 		redirect_uri: redirectUri,
 		response_type: 'code',
 		approval_prompt: 'auto',
 		scope: STRAVA_SCOPE,
+		state,
 	});
 
 	return `${AUTH_BASE}/authorize?${p}`;
