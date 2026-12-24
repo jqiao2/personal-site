@@ -240,3 +240,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-23 — /films/lists: description on create, drag to reorder replaces the arrows (shared `src/scripts/drag-reorder.ts`, Alt+arrow from the keyboard); lists fill in posterless films on the owner's visit (0047). `export:test` already fails on main (month/[month].astro in CARDS).
 - 2026-12-23 — /subway: rooted route strips follow the compass rule too (LIC/Hunterspoint above Woodside, Atlantic above Jamaica); wrote down the owner's strip rules (0048).
 - 2026-12-23 — /films/lists: a description can run past its first paragraph (the Oscars list keeps a change log there); the index shows only the first (0047).
+- 2026-12-24 — /recipes also reads cookbook.json from the private jqiao2/recipes repo: recipes from printed books, with a slug id and their own `added` date, kept out of Muse's recipes.json. This repo is public, so recipe text never goes in it (tests use made-up entries).

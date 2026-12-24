@@ -1,12 +1,13 @@
-// Reads /recipes from Supabase, and pulls recipes.json from the private
-// jqiao2/recipes repo into it. Muse writes that repo and never sees the database.
+// Reads /recipes from Supabase, and pulls two files from the private jqiao2/recipes
+// repo into it: recipes.json, which Muse writes (it never sees the database), and
+// cookbook.json, the recipes from printed books.
 import { supabaseAdmin } from './supabase';
-import { recipesFile, type Recipe, type RecipeListing, type RecipesFile, type SkippedRecipe } from './recipes';
+import { cookbookFile, recipesFile, type Recipe, type RecipeListing, type RecipesFile, type SkippedRecipe } from './recipes';
 
-const SOURCE = 'https://api.github.com/repos/jqiao2/recipes/contents/recipes.json';
+const SOURCE = 'https://api.github.com/repos/jqiao2/recipes/contents';
 
 const LISTING =
-	'id, title, creator, added, type, cuisine, tags, key_ingredients, ingredients, prep_minutes, cook_active_minutes, cook_waiting_minutes, completeness';
+	'id, title, creator, source_url, added, type, cuisine, tags, key_ingredients, ingredients, prep_minutes, cook_active_minutes, cook_waiting_minutes, completeness';
 
 // ponytail: reads all rows and filters in JS, and PostgREST stops at 1000 rows.
 // Move the filters into the query if the library gets near that.
@@ -36,11 +37,15 @@ export interface RecipeSyncResult {
 	skipped: SkippedRecipe[];
 }
 
-/** Make the table match a parsed recipes.json. The repo is the source of truth and
- *  the site edits no recipes, so an id missing from the file is deleted, and a
+/** Make the table match the parsed files. The repo is the source of truth and the
+ *  site edits no recipes, so an id missing from both files is deleted, and a
  *  truncated file is put right by the next good one. A run that skipped an entry
  *  or read an empty file deletes no rows: the skipped entry may be one of them. */
-export async function saveRecipes({ recipes, skipped }: RecipesFile): Promise<RecipeSyncResult> {
+export async function saveRecipes(files: RecipesFile[]): Promise<RecipeSyncResult> {
+	const recipes = files.flatMap((f) => f.recipes);
+
+	const skipped = files.flatMap((f) => f.skipped);
+
 	let removed = 0;
 
 	if (recipes.length) {
@@ -49,7 +54,7 @@ export async function saveRecipes({ recipes, skipped }: RecipesFile): Promise<Re
 		if (error) throw new Error(error.message);
 	}
 
-	if (recipes.length && !skipped.length) {
+	if (files.every((f) => f.recipes.length) && !skipped.length) {
 		const { data: rows, error } = await supabaseAdmin.from('recipes').select('id');
 
 		if (error) throw new Error(error.message);
@@ -70,12 +75,12 @@ export async function saveRecipes({ recipes, skipped }: RecipesFile): Promise<Re
 	return { synced: recipes.length, removed, skipped };
 }
 
-export async function syncRecipes(): Promise<RecipeSyncResult> {
+async function fetchFile(name: string, format: typeof recipesFile | typeof cookbookFile): Promise<RecipesFile> {
 	const token = import.meta.env.RECIPES_GITHUB_TOKEN;
 
 	if (!token) throw new Error('RECIPES_GITHUB_TOKEN is not set');
 
-	const res = await fetch(SOURCE, {
+	const res = await fetch(`${SOURCE}/${name}`, {
 		headers: {
 			Accept: 'application/vnd.github.raw+json',
 			Authorization: `Bearer ${token}`,
@@ -83,7 +88,14 @@ export async function syncRecipes(): Promise<RecipeSyncResult> {
 		},
 	});
 
-	if (!res.ok) throw new Error(`GitHub answered ${res.status} for recipes.json`);
+	if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${name}`);
 
-	return saveRecipes(recipesFile.parse(await res.json()));
+	return format.parse(await res.json());
+}
+
+/** Both files are read before anything is written, so a missing one changes nothing. */
+export async function syncRecipes(): Promise<RecipeSyncResult> {
+	return saveRecipes(
+		await Promise.all([fetchFile('recipes.json', recipesFile), fetchFile('cookbook.json', cookbookFile)]),
+	);
 }

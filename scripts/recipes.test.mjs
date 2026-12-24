@@ -1,8 +1,8 @@
-// recipes.json validation and the /recipes filters.
+// recipes.json and cookbook.json validation and the /recipes filters.
 //
 // Run: node --import ./scripts/ts-hook.mjs scripts/recipes.test.mjs
 import assert from 'node:assert/strict';
-import { filterRecipes, handsOnMinutes, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
+import { cookbookFile, creatorLabel, filterRecipes, handsOnMinutes, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
 
 const parseRecipes = (data) => recipesFile.parse(data);
 
@@ -66,6 +66,21 @@ assert.equal(mixed.skipped.length, 10);
 assert.equal(mixed.skipped[0].reason, 'duplicate id');
 
 assert.throws(() => parseRecipes({ recipes: [] }), /expected array/);
+
+// A cookbook entry has a slug and its own date, and its author is not a handle.
+const book = cookbookFile.parse([
+	entry({ id: 'made-up-lemon-cake', added: '2026-12-24', creator: 'Jo Baker', source_url: 'https://books.example/cake', servings: '8' }),
+	entry({ id: 'no-date-on-this-one' }),
+	entry({ added: '2026-12-24' }),
+]);
+
+assert.deepEqual(book.recipes.map((r) => [r.id, r.added, r.servings]), [['made-up-lemon-cake', '2026-12-24', '8']]);
+
+assert.equal(book.skipped.length, 2, 'a slug needs a date, and a shortcode is not a slug');
+
+assert.equal(creatorLabel(book.recipes[0]), 'Jo Baker');
+
+assert.equal(creatorLabel(ok), '@zest');
 
 const times = { prep_minutes: 10, cook_active_minutes: 5, cook_waiting_minutes: 60 };
 

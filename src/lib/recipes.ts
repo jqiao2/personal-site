@@ -1,4 +1,5 @@
-// The recipe library: the recipes.json format, and the filters on /recipes.
+// The recipe library: the recipes.json and cookbook.json formats, and the filters
+// on /recipes.
 // No I/O here, so scripts/recipes.test.mjs can import it without Supabase env.
 // Muse owns the format: docs/RECIPES_FORMAT.md in the jqiao2/recipes repo.
 import { z } from 'astro/zod';
@@ -37,40 +38,58 @@ const minutes = z.number().int().min(0);
 
 /** One entry of recipes.json, which an agent writes. URLs end up in an href and
  *  the id in a path, so they are checked here. Its field names become ours. */
-const recipeSchema = z
-	.object({
-		id: z.string().regex(/^[\w-]{10,12}$/),
-		title: z.string().trim().min(1),
-		creator: optionalText.transform((v) => v?.replace(/^@/, '') ?? null),
-		source_url: z.string().refine(isHttps, 'must be an https URL'),
-		source_links: z.array(z.string()).default([]),
-		type: z.string().trim().min(1).toLowerCase(),
-		cuisine: optionalText.transform((v) => v?.toLowerCase() ?? null),
-		tags: labels.default([]),
-		key_ingredients: labels,
-		ingredients: lines.default([]),
-		steps: lines.default([]),
-		notes: lines.default([]),
-		prep_minutes: minutes,
-		cook_active_minutes: minutes,
-		cook_waiting_minutes: minutes,
-		servings: optionalText,
-		status: z.enum(['full', 'partial', 'video']),
-	})
-	.transform(({ status, source_links, notes, ...recipe }) => ({
+const recipeFields = z.object({
+	id: z.string().regex(/^[\w-]{10,12}$/),
+	title: z.string().trim().min(1),
+	creator: optionalText.transform((v) => v?.replace(/^@/, '') ?? null),
+	source_url: z.string().refine(isHttps, 'must be an https URL'),
+	source_links: z.array(z.string()).default([]),
+	type: z.string().trim().min(1).toLowerCase(),
+	cuisine: optionalText.transform((v) => v?.toLowerCase() ?? null),
+	tags: labels.default([]),
+	key_ingredients: labels,
+	ingredients: lines.default([]),
+	steps: lines.default([]),
+	notes: lines.default([]),
+	prep_minutes: minutes,
+	cook_active_minutes: minutes,
+	cook_waiting_minutes: minutes,
+	servings: optionalText,
+	status: z.enum(['full', 'partial', 'video']),
+});
+
+function toRow({ status, source_links, notes, ...recipe }: z.output<typeof recipeFields>, added: string) {
+	return {
 		...recipe,
-		added: postedOn(recipe.id),
+		added,
 		// The file repeats the cuisine and type as tags; they have their own filters.
 		tags: recipe.tags.filter((t) => t !== recipe.cuisine && t !== recipe.type),
 		completeness: status,
 		site_url: source_links.find(isHttps) ?? null,
 		note: notes.join(' ') || null,
-	}));
+	};
+}
 
-export type Recipe = z.output<typeof recipeSchema>;
+export type Recipe = ReturnType<typeof toRow>;
 
-/** What the index reads: no method, no links. */
-export type RecipeListing = Omit<Recipe, 'steps' | 'note' | 'site_url' | 'source_url' | 'servings'>;
+const recipeSchema = recipeFields.transform((entry) => toRow(entry, postedOn(entry.id)));
+
+/** One entry of cookbook.json: a recipe from a printed book. A slug longer than any
+ *  shortcode stands in for one, and the entry carries the date it was added. */
+const cookbookSchema = recipeFields
+	.extend({ id: z.string().regex(/^[a-z0-9-]{13,60}$/), added: z.iso.date() })
+	.transform(({ added, ...entry }) => toRow(entry, added));
+
+/** What the index reads: no method. */
+export type RecipeListing = Omit<Recipe, 'steps' | 'note' | 'site_url' | 'servings'>;
+
+/** Whether the recipe came from an Instagram post, so its creator is a handle. */
+export const isInstagram = (r: Pick<Recipe, 'source_url'>): boolean =>
+	/(^|\.)instagram\.com$/.test(new URL(r.source_url).hostname);
+
+/** The creator as shown: an Instagram handle, or a cookbook author's name. */
+export const creatorLabel = (r: Pick<Recipe, 'source_url' | 'creator'>): string | null =>
+	r.creator && isInstagram(r) ? `@${r.creator}` : r.creator;
 
 export interface SkippedRecipe {
 	id: string;
@@ -79,14 +98,13 @@ export interface SkippedRecipe {
 
 const entryId = z.object({ id: z.string() });
 
-/** recipes.json. A bad entry is skipped and reported; the others still sync. */
-export const recipesFile = z.array(z.unknown()).transform((entries) => {
+function parseEntries(schema: typeof recipeSchema | typeof cookbookSchema, entries: unknown[]) {
 	const byId = new Map<string, Recipe>();
 
 	const skipped: SkippedRecipe[] = [];
 
 	for (const entry of entries) {
-		const parsed = recipeSchema.safeParse(entry);
+		const parsed = schema.safeParse(entry);
 
 		const id = entryId.safeParse(entry).data?.id ?? '?';
 
@@ -100,7 +118,13 @@ export const recipesFile = z.array(z.unknown()).transform((entries) => {
 	}
 
 	return { recipes: [...byId.values()], skipped };
-});
+}
+
+/** recipes.json. A bad entry is skipped and reported; the others still sync. */
+export const recipesFile = z.array(z.unknown()).transform((entries) => parseEntries(recipeSchema, entries));
+
+/** cookbook.json, read the same way. */
+export const cookbookFile = z.array(z.unknown()).transform((entries) => parseEntries(cookbookSchema, entries));
 
 export type RecipesFile = z.output<typeof recipesFile>;
 
