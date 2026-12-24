@@ -6,8 +6,9 @@
 // municipalities of the airports the posters were packed for (OurAirports'
 // `municipality` column, hence "Ferno" for Milan Malpensa and "Dulles"). So each
 // one is matched back to an airport:
-//   1. a slug ending in an IATA code (london-lhr, portland-pwm) is that airport;
-//   2. OVERRIDES, for names that are an island or region rather than a town;
+//   1. OVERRIDES, for names that are an island or region rather than a town, or
+//      that match the wrong town;
+//   2. a slug ending in an IATA code (london-lhr, portland-pwm) is that airport;
 //   3. otherwise the scheduled-service airport whose municipality is the name
 //      (the part before any comma), large before medium before small, and among
 //      equals the one nearest New York, where the board watches the sky.
@@ -73,9 +74,17 @@ const OVERRIDES = {
 	barcelona: 'BCN',
 	bridgeport: 'BDR',
 	'frankfurt-am-main': 'FRA',
+	amman: 'AMM',
+	greenville: 'GSP',
 	johannesburg: 'JNB',
 	'mexico-city': 'MEX',
+	'montego-bay': 'MBJ',
+	newcastle: 'NCL',
+	oxford: 'OXC',
 	palma: 'PMI',
+	'san-jos': 'SJO',
+	'san-jose': 'SJC',
+	santiago: 'STI',
 	stockholm: 'ARN',
 	adana: 'ADA',
 	cologne: 'CGN',
@@ -197,11 +206,13 @@ for (const list of byTown.values())
 	list.sort((a, b) => b.scheduled - a.scheduled || RANK[a.type] - RANK[b.type] || km(HOME, a) - km(HOME, b));
 
 function match({ slug, name }) {
+	// First, because a slug can end in letters that are some other airport's code
+	// (san-jos is San José, not JOS in Nigeria).
+	if (slug in OVERRIDES) return OVERRIDES[slug] && byIata.get(OVERRIDES[slug]);
+
 	const tail = slug.match(/-([a-z]{3})$/)?.[1]?.toUpperCase();
 
 	if (tail && byIata.has(tail)) return byIata.get(tail);
-
-	if (slug in OVERRIDES) return OVERRIDES[slug] && byIata.get(OVERRIDES[slug]);
 
 	const town = fold(name.split(',')[0]);
 
