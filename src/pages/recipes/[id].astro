@@ -4,7 +4,7 @@ import BackLink from '../../components/BackLink.astro';
 import Layout from '../../layouts/Layout.astro';
 import { requireOwner } from '../../lib/auth';
 import { formatWatchedDate } from '../../lib/format';
-import { COMPLETENESS_LABEL, formatMinutes, totalMinutes } from '../../lib/recipes';
+import { COMPLETENESS_LABEL, creatorLabel, formatMinutes, isInstagram, totalMinutes } from '../../lib/recipes';
 import { getRecipe } from '../../lib/recipes-db';
 
 export const prerender = false;
@@ -80,7 +80,15 @@ const facts = [
 
 	<p class="links">
 		<a href={recipe.source_url} rel="noopener" target="_blank">
-			{recipe.creator ? `@${recipe.creator} on Instagram` : 'Instagram'}
+			{
+				isInstagram(recipe)
+					? recipe.creator
+						? `${creatorLabel(recipe)} on Instagram`
+						: 'Instagram'
+					: recipe.creator
+						? `The book by ${recipe.creator}`
+						: 'The book'
+			}
 		</a>
 		{
 			recipe.site_url && (

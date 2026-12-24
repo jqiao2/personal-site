@@ -1,12 +1,12 @@
 ---
-// Owner-only: the recipes saved from Instagram, newest first, as a blog with a
-// filter sidebar. Filters are links, so the state lives in the query string. The
+// Owner-only: the recipes saved from Instagram and cookbooks, newest first, as a
+// blog with a filter sidebar. Filters are links, so the state lives in the query string. The
 // rows come from the recipes repo (see src/lib/recipes-db.ts); the site edits none.
 import Layout from '../../layouts/Layout.astro';
 import RecipeFilterGroup from '../../components/RecipeFilterGroup.astro';
 import { requireOwner } from '../../lib/auth';
 import { formatWatchedDate } from '../../lib/format';
-import { COMPLETENESS_LABEL, formatMinutes, handsOnMinutes, recipeIndexView, totalMinutes } from '../../lib/recipes';
+import { COMPLETENESS_LABEL, creatorLabel, formatMinutes, handsOnMinutes, recipeIndexView, totalMinutes } from '../../lib/recipes';
 import { listRecipes } from '../../lib/recipes-db';
 
 export const prerender = false;
@@ -59,7 +59,7 @@ const view = recipeIndexView(recipes, Astro.url.searchParams);
 							</h2>
 							<p class="entry__ingredients">
 								{r.key_ingredients.join(', ')}
-								{r.creator && <span class="entry__creator"> · @{r.creator}</span>}
+								{r.creator && <span class="entry__creator"> · {creatorLabel(r)}</span>}
 							</p>
 						</article>
 					);
