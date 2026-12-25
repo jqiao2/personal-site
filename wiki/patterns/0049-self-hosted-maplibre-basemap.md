@@ -24,3 +24,6 @@ New York extract. What it took:
 - **Hover after a scripted scroll:** the browser fires mouse events when the page
   slides under a still mouse. Ignore them until the pointer has really moved.
 - **`fullPage` screenshots blank the canvas.** Shoot the viewport.
+- **`fitBounds` is loose on a turned map.** It frames the north-up box, so at 29°
+  Brooklyn filled two thirds of the map. Measure the shapes along the turned axes
+  and `jumpTo` instead.
