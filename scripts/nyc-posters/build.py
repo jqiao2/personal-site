@@ -12,10 +12,10 @@ Writes:
     python scripts/nyc-posters/build.py <flight-poster>/poster-crawler/nps/nyc tmp/ny.osm.pbf tmp/hoods.geojson
 
 Boundaries come from the Pediacities neighborhoods where one exists. It has no
-Koreatown, Tudor City and so on, so those are DRAWN below from street corners,
+Koreatown, Tudor City and so on, so those are drawn below from street corners,
 looked up in OpenStreetMap, and cut out of whatever they sit inside: a point on
 the map belongs to exactly one poster. A new poster that is in neither stops the
-script; add it to DRAWN.
+script; add it to one of the drawn_ functions.
 """
 import json
 import math
@@ -38,7 +38,24 @@ CITY = box(-74.32, 40.48, -73.68, 40.94)
 KX, KY = 84.4, 111.1  # km per degree here
 MAJOR = {'motorway', 'trunk', 'primary', 'secondary'}
 STREETS = MAJOR | {'tertiary', 'residential', 'unclassified', 'living_street'}
-RENAME = {'Gramercy': 'Gramercy Park'}  # Pediacities' name: the poster's
+# Pediacities' name: the poster's
+RENAME = {'Gramercy': 'Gramercy Park', 'Prospect-Lefferts Gardens': 'Prospect Lefferts Gardens'}
+# Places with no poster of their own: the poster that speaks for them. Greenwood
+# Heights shows the cemetery's gates, and Marine Park the airfield's hangars.
+ABSORB = {
+    'Columbia St': 'Red Hook',
+    'East Williamsburg': 'Williamsburg',
+    'Floyd Bennett Field': 'Marine Park',
+    'Fort Hamilton': 'Bay Ridge',
+    'Green-Wood Cemetery': 'Greenwood Heights',
+    'Sea Gate': 'Coney Island',
+    'South Slope': 'Park Slope',
+}
+# Drawn ones that may only take from one neighborhood, whatever else they overlap.
+ONLY_FROM = {'Greenwood Heights': 'Sunset Park'}
+# Where each borough's street names are looked up: both have a Broadway.
+MANHATTAN = (-74.03, 40.69, -73.9, 40.89)
+BROOKLYN = (-74.05, 40.57, -73.85, 40.695)
 
 
 def key(name):
@@ -110,11 +127,12 @@ def land_from(coast):
 class Grid:
     """Street corners by name. E60 and W60 are the numbered streets, A5 the avenue."""
 
-    def __init__(self, roads):
+    def __init__(self, roads, bounds):
+        west, south, east, north = bounds
         self.nodes = defaultdict(dict)
         for _, name, nodes, _ in roads:
             for ref, x, y in nodes:
-                if name and -74.03 < x < -73.9 and 40.69 < y < 40.89:
+                if name and west < x < east and south < y < north:
                     self.nodes[name][ref] = (x, y)
 
     @staticmethod
@@ -140,7 +158,7 @@ class Grid:
                 y + (north * math.cos(t) - east * math.sin(t)) / KY)
 
 
-def drawn(at):
+def drawn_manhattan(at):
     """In cutting order: an earlier one wins where two overlap. Corners pushed far
     east or west run into the river and are trimmed to the shore."""
     lex, cpw, bway = 'Lexington Avenue', 'Central Park West', 'Broadway'
@@ -173,30 +191,51 @@ def drawn(at):
     }
 
 
+def drawn_brooklyn(at):
+    conn, troy, ralph = 'Coney Island Avenue', 'Troy Avenue', 'Ralph Avenue'
+    return {
+        'Greenwood Heights': [at('36th Street', 'A3'), at('Prospect Avenue', 'A3'), at('Prospect Avenue', 'A5'),
+                              at('Greenwood Avenue', 'Prospect Park Southwest'), at('36th Street', 'A5')],
+        'Ditmas Park': [at('Dorchester Road', conn), at('Dorchester Road', 'Ocean Avenue'),
+                        at('Newkirk Avenue', 'Ocean Avenue'), at('Newkirk Avenue', conn)],
+        'Weeksville': [at('Atlantic Avenue', troy), at('Atlantic Avenue', ralph), at('Eastern Parkway', ralph),
+                       at('Eastern Parkway', troy)],
+    }
+
+
 # --- Putting it together ------------------------------------------------------
 
-def neighborhoods(posters, geojson, grid, land, water):
+def neighborhoods(posters, geojson, roads, land, water):
     known = {}
     for f in json.loads(Path(geojson).read_text())['features']:
         p, g = f['properties'], make_valid(shape(f['geometry'])).buffer(0)
         k = (p['borough'], RENAME.get(p['neighborhood'], p['neighborhood']))
         known[k] = known[k].union(g) if k in known else g
 
-    out = {n: g for (b, n), g in known.items() if b in ('Manhattan', 'Brooklyn') and key(n) in posters}
+    borough = {n: b for b, n in known if b in ('Manhattan', 'Brooklyn')}
+    out = {n: known[b, n] for n, b in borough.items() if key(n) in posters}
     # Pediacities leaves off the island's north end.
     island = next(p for p in polys(land) if p.intersects(out['Roosevelt Island'].representative_point()))
     out['Roosevelt Island'] = island
 
     taken = unary_union([known[('Manhattan', 'Central Park')], island])
     cuts = {}
-    for name, corners in drawn(grid.at).items():
-        assert key(name) in posters, f'no poster for {name}'
-        cuts[name] = Polygon(corners).buffer(0).difference(taken)
-        taken = taken.union(cuts[name])
+    for b, shapes in (('Manhattan', drawn_manhattan(Grid(roads, MANHATTAN).at)),
+                      ('Brooklyn', drawn_brooklyn(Grid(roads, BROOKLYN).at))):
+        for name, corners in shapes.items():
+            assert key(name) in posters, f'no poster for {name}'
+            borough[name] = b
+            cuts[name] = Polygon(corners).buffer(0).difference(taken)
+            if name in ONLY_FROM:
+                cuts[name] = cuts[name].intersection(known[b, ONLY_FROM[name]])
+            taken = taken.union(cuts[name])
     out = {n: (g if n == 'Roosevelt Island' else g.difference(taken)) for n, g in out.items()} | cuts
+    for name, into in ABSORB.items():
+        assert key(name) not in posters, f'{name} has a poster now; take it out of ABSORB'
+        out[into] = out[into].union(known[borough[name], name].difference(unary_union(list(out.values()))))
 
     missing = posters - {key(n) for n in out}
-    assert not missing, f'no boundary for {missing}; add it to drawn()'
+    assert not missing, f'no boundary for {missing}; add it to drawn_manhattan() or drawn_brooklyn()'
 
     # Cutting leaves slivers along streets the two sources place differently.
     # Shave them off, then hand each to the neighbor it shares most edge with.
@@ -214,7 +253,11 @@ def neighborhoods(posters, geojson, grid, land, water):
         best = max(shared, key=shared.get)
         if shared[best]:
             out[best] = unary_union([out[best], near]).buffer(0)
-    return out
+
+    # The name goes on the neighborhood itself, not on what it absorbed.
+    extra = unary_union([known[borough[n], n] for n in ABSORB])
+    labels = {n: shapely.maximum_inscribed_circle(g.difference(extra), 1e-5).coords[0] for n, g in out.items()}
+    return out, borough, labels
 
 
 def rounded(g, digits=5):
@@ -228,18 +271,16 @@ def main(poster_dir, pbf, geojson):
     coast, roads, parks, water = read_osm(pbf)
     land = land_from(coast)
     water = unary_union([w for w in water if km2(w) > .03])
-    hoods = neighborhoods(set(files), geojson, Grid(roads), land, water)
+    hoods, borough, labels = neighborhoods(set(files), geojson, roads, land, water)
 
     names = sorted(hoods, key=str.lower)
     shapes = shapely.coverage_simplify([hoods[n] for n in names], 0.00008)
     features = []
     for name, g in zip(names, shapes):
-        assert g.geom_type == 'Polygon', f'{name} is in pieces, which the page does not expect'
-        c = shapely.maximum_inscribed_circle(g, 1e-5).coords[0]
         features.append({
             'type': 'Feature',
-            'properties': {'slug': slug(name), 'name': name, 'label': [round(v, 5) for v in c], 'km2': round(km2(g), 2)},
-            'geometry': rounded(g),
+            'properties': {'slug': slug(name), 'name': name, 'borough': borough[name], 'label': [round(v, 5) for v in labels[name]], 'km2': round(km2(g), 2)},
+            'geometry': rounded(shapely.MultiPolygon(polys(g))),
         })
     (ROOT / 'src/data/nyc-posters.json').write_text(
         json.dumps({'type': 'FeatureCollection', 'features': features}, separators=(',', ':')) + '\n')

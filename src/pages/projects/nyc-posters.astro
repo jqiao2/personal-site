@@ -7,12 +7,24 @@ import hoods from '../../data/nyc-posters.json';
 import Layout from '../../layouts/Layout.astro';
 
 const places = hoods.features.map((f) => f.properties);
+
+const boroughs = ['Manhattan', 'Brooklyn'];
 ---
 
 <Layout title="New York Posters" wide>
 	<h1>New York Posters</h1>
 	<div class="np">
 		<div class="np__map" data-map aria-label="Map of New York neighborhoods with a poster"></div>
+		<div class="np__zoom">
+			<button type="button" data-borough="">All</button>
+			{
+				boroughs.map((b) => (
+					<button type="button" data-borough={b}>
+						{b}
+					</button>
+				))
+			}
+		</div>
 		<div class="np__side" data-side>
 			<p class="np__hint" data-hint>
 				<span class="np__hover">Hover over</span><span class="np__tap">Tap</span> a neighborhood to see its poster.
@@ -20,17 +32,24 @@ const places = hoods.features.map((f) => f.properties);
 			<a data-link hidden><img data-poster width="900" height="1200" alt="" /></a>
 		</div>
 	</div>
-	<ul class="np__list">
-		{
-			places.map(({ slug, name }) => (
-				<li>
-					<button type="button" data-slug={slug}>
-						{name}
-					</button>
-				</li>
-			))
-		}
-	</ul>
+	{
+		boroughs.map((b) => (
+			<section>
+				<h2>{b}</h2>
+				<ul class="np__list">
+					{places
+						.filter((p) => p.borough === b)
+						.map(({ slug, name }) => (
+							<li>
+								<button type="button" data-slug={slug}>
+									{name}
+								</button>
+							</li>
+						))}
+				</ul>
+			</section>
+		))
+	}
 </Layout>
 
 <style>
@@ -87,9 +106,41 @@ const places = hoods.features.map((f) => f.properties);
 		}
 	}
 
+	h2 {
+		font-size: 1.15rem;
+		margin: 1.25rem 0 0.35rem;
+	}
+
+	.np__zoom {
+		position: absolute;
+		top: 10px;
+		left: 10px;
+		display: flex;
+		border: 1px solid var(--border);
+		background: var(--card);
+	}
+
+	.np__zoom button {
+		font: inherit;
+		font-size: 0.85rem;
+		padding: 0.15rem 0.6rem;
+		border: 0;
+		background: none;
+		color: var(--fg);
+		cursor: pointer;
+	}
+
+	.np__zoom button + button {
+		border-left: 1px solid var(--border);
+	}
+
+	.np__zoom button:hover {
+		background: var(--accent-bg);
+	}
+
 	.np__list {
 		list-style: none;
-		margin: 1.25rem 0 0;
+		margin: 0;
 		padding: 0;
 		columns: 9.5rem;
 		column-gap: 1.25rem;
@@ -112,7 +163,8 @@ const places = hoods.features.map((f) => f.properties);
 		color: var(--paper);
 	}
 
-	/* No room beside the map: the poster sits on New Jersey instead. */
+	/* No room beside the map: the poster sits on Queens instead,
+	   which has none of its own, under the zoom buttons. */
 	@media (max-width: 720px) {
 		.np {
 			display: block;
@@ -121,8 +173,8 @@ const places = hoods.features.map((f) => f.properties);
 
 		.np__side {
 			position: absolute;
-			left: 8px;
-			bottom: 8px;
+			right: 10px;
+			top: 80px;
 			width: 43%;
 			z-index: 2;
 		}

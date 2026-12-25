@@ -77,7 +77,7 @@ if (host && link && poster && hint) {
 		bearing: BEARING,
 		center: [-73.97, 40.782],
 		zoom: 11,
-		minZoom: 9.5,
+		minZoom: 9,
 		maxZoom: 16,
 		maxBounds: [
 			[-74.32, 40.48],
@@ -101,7 +101,7 @@ if (host && link && poster && hint) {
 						type: 'FeatureCollection',
 						features: hoods.features.map((f) => ({
 							type: 'Feature',
-							geometry: { type: 'Polygon', coordinates: f.geometry.coordinates },
+							geometry: { type: 'MultiPolygon', coordinates: f.geometry.coordinates },
 							properties: f.properties,
 						})),
 					},
@@ -205,21 +205,52 @@ if (host && link && poster && hint) {
 			compact: true,
 			customAttribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Pediacities',
 		}),
-		'top-left',
+		'bottom-right',
 	);
 
 	map.on('error', (e) => console.warn('map:', e.error?.message ?? 'request failed'));
 
-	const frame = (slugs: string[], maxZoom: number) => {
-		const box = new maplibregl.LngLatBounds();
+	// Fills the map with the neighborhoods `wanted`. Not fitBounds: that frames a
+	// north-up box, which leaves wide margins once the map is turned.
+	const frame = (wanted: (p: { slug: string; borough: string }) => boolean, maxZoom = 13) => {
+		const cos = Math.cos((BEARING * Math.PI) / 180);
+
+		const sin = Math.sin((BEARING * Math.PI) / 180);
+
+		let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
 
 		for (const { geometry, properties } of hoods.features) {
-			if (!slugs.includes(properties.slug)) continue;
+			if (!wanted(properties)) continue;
 
-			for (const [x, y] of geometry.coordinates[0]) box.extend([x, y]);
+			for (const [outline] of geometry.coordinates) {
+				for (const [lng, lat] of outline) {
+					const m = maplibregl.MercatorCoordinate.fromLngLat([lng, lat]);
+
+					const x = m.x * cos + m.y * sin;
+
+					const y = m.y * cos - m.x * sin;
+					left = Math.min(left, x);
+					right = Math.max(right, x);
+					top = Math.min(top, y);
+					bottom = Math.max(bottom, y);
+				}
+			}
 		}
 
-		map.fitBounds(box, { padding: 14, bearing: BEARING, maxZoom, animate: false });
+		const x = (left + right) / 2;
+
+		// The world is 512px wide at zoom 0. The margins clear the borough buttons.
+		const scale = Math.min((host.clientWidth - 32) / (right - left), (host.clientHeight - 96) / (bottom - top)) / 512;
+
+		const zoom = Math.min(Math.log2(scale), maxZoom);
+
+		// On a phone the poster covers the top right, so keep to the bottom instead.
+		const y = innerWidth > 720 ? (top + bottom) / 2 : bottom - (host.clientHeight / 2 - 48) / (512 * 2 ** zoom);
+
+		map.jumpTo({
+			center: new maplibregl.MercatorCoordinate(x * cos - y * sin, x * sin + y * cos).toLngLat(),
+			zoom,
+		});
 	};
 
 	let active = '';
@@ -266,7 +297,7 @@ if (host && link && poster && hint) {
 			button.addEventListener('click', (e) => {
 				parked = { x: e.clientX, y: e.clientY };
 				show(slug);
-				frame([slug], 13.5);
+				frame((p) => p.slug === slug, 13.5);
 				host.scrollIntoView({ block: 'nearest' });
 			});
 		}
@@ -275,7 +306,11 @@ if (host && link && poster && hint) {
 		if (!touch) for (const slug of buttons.keys()) if (slug) new Image().src = src(slug);
 	});
 
-	// Open on Manhattan and the two Brooklyn neighborhoods across from it;
-	// Coney Island is a drag, or a click on its name, away.
-	frame(['inwood', 'financial-district', 'battery-park-city', 'east-harlem', 'dumbo'], 13);
+	// Every poster at once is too small to pick out a Koreatown, so each borough
+	// has a button that fills the map with it.
+	for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-borough]')) {
+		button.addEventListener('click', () => frame((p) => !button.dataset.borough || p.borough === button.dataset.borough));
+	}
+
+	frame(() => true);
 }
