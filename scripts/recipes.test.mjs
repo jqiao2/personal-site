@@ -2,7 +2,7 @@
 //
 // Run: node --import ./scripts/ts-hook.mjs scripts/recipes.test.mjs
 import assert from 'node:assert/strict';
-import { cookbookFile, creatorLabel, filterRecipes, handsOnMinutes, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
+import { cookbookFile, creatorLabel, filterRecipes, groupIngredients, handsOnMinutes, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
 
 const parseRecipes = (data) => recipesFile.parse(data);
 
@@ -81,6 +81,18 @@ assert.equal(book.skipped.length, 2, 'a slug needs a date, and a shortcode is no
 assert.equal(creatorLabel(book.recipes[0]), 'Jo Baker');
 
 assert.equal(creatorLabel(ok), '@zest');
+
+// "Group: item" lines go under their heading; the rest come first, wherever they were.
+assert.deepEqual(
+	groupIngredients(['Sauce: soy sauce', '1 onion', 'Sauce: 1 tsp sugar', 'To serve: rice', '1 egg (note: large)']),
+	[
+		{ name: null, items: ['1 onion', '1 egg (note: large)'] },
+		{ name: 'Sauce', items: ['Soy sauce', '1 tsp sugar'] },
+		{ name: 'To serve', items: ['Rice'] },
+	],
+);
+
+assert.deepEqual(groupIngredients(['Salt']), [{ name: null, items: ['Salt'] }]);
 
 const times = { prep_minutes: 10, cook_active_minutes: 5, cook_waiting_minutes: 60 };
 

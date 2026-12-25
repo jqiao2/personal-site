@@ -21,3 +21,9 @@ reaches `restaurants.ts` (the home feed, `/log`, `/month`) 500s locally.
 - **Supabase paused** (MCP `list_projects` says `INACTIVE`, fetches fail): no
   real data. Check layout with a temporary fixture in the page's frontmatter,
   screenshot, then restore the query line and grep that the fixture is gone.
+- **Cloud container (no `.env`, Playwright's own browser missing):** launch
+  `/opt/pw-browsers/chromium-*/chrome-linux64/chrome` through `executablePath`, set
+  dummy R2/session values, and point `SUPABASE_URL` at a small local HTTP server that
+  answers `/rest/v1/<table>` with JSON. For one recipe page that was 10 lines. Wait
+  for `domcontentloaded`, not `networkidle`; Google Fonts are blocked, so the
+  typeface is a fallback.

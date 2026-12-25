@@ -241,3 +241,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-23 — /subway: rooted route strips follow the compass rule too (LIC/Hunterspoint above Woodside, Atlantic above Jamaica); wrote down the owner's strip rules (0048).
 - 2026-12-23 — /films/lists: a description can run past its first paragraph (the Oscars list keeps a change log there); the index shows only the first (0047).
 - 2026-12-24 — /recipes also reads cookbook.json from the private jqiao2/recipes repo: recipes from printed books, with a slug id and their own `added` date, kept out of Muse's recipes.json. This repo is public, so recipe text never goes in it (tests use made-up entries).
+- 2026-12-25 — /recipes/[id]: ingredients show under group headings. The groups come from the "Sauce: 2 tbsp soy sauce" line prefix both files in jqiao2/recipes already use (`groupIngredients`), so there is no new column. Screenshots from a cloud container: 0025.
