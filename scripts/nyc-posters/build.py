@@ -1,0 +1,286 @@
+"""Builds the data behind /projects/nyc-posters from the neighborhood posters in
+the (private) flight-poster repo. Run it again after adding a poster there.
+
+Writes:
+  public/nyc-posters/<slug>.webp      the posters, at 900x1200
+  src/data/nyc-posters.json           a boundary per poster (GeoJSON)
+  public/data/nyc-posters-base.json   land, parks and streets under them
+
+    pip install osmium shapely pillow
+    curl -Lo tmp/ny.osm.pbf https://download.bbbike.org/osm/bbbike/NewYork/NewYork.osm.pbf
+    curl -Lo tmp/hoods.geojson https://raw.githubusercontent.com/HodgesWardElliott/custom-nyc-neighborhoods/master/custom-pedia-cities-nyc-Mar2018.geojson
+    python scripts/nyc-posters/build.py <flight-poster>/poster-crawler/nps/nyc tmp/ny.osm.pbf tmp/hoods.geojson
+
+Boundaries come from the Pediacities neighborhoods where one exists. It has no
+Koreatown, Tudor City and so on, so those are DRAWN below from street corners,
+looked up in OpenStreetMap, and cut out of whatever they sit inside: a point on
+the map belongs to exactly one poster. A new poster that is in neither stops the
+script; add it to DRAWN.
+"""
+import json
+import math
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import osmium
+import shapely
+from PIL import Image
+from shapely import wkb
+from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
+from shapely.ops import linemerge, polygonize, unary_union
+from shapely.strtree import STRtree
+from shapely.validation import make_valid
+
+ROOT = Path(__file__).resolve().parents[2]
+CITY = box(-74.32, 40.48, -73.68, 40.94)
+KX, KY = 84.4, 111.1  # km per degree here
+MAJOR = {'motorway', 'trunk', 'primary', 'secondary'}
+STREETS = MAJOR | {'tertiary', 'residential', 'unclassified', 'living_street'}
+RENAME = {'Gramercy': 'Gramercy Park'}  # Pediacities' name: the poster's
+
+
+def key(name):
+    return re.sub(r'[^A-Z]', '', name.upper())
+
+
+def slug(name):
+    return re.sub(r'[^a-z]+', '-', name.lower().replace("'", '')).strip('-')
+
+
+def km2(g):
+    return g.area * KX * KY
+
+
+def polys(g):
+    return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon']
+
+
+# --- OpenStreetMap -----------------------------------------------------------
+
+def read_osm(pbf):
+    coast, roads, parks, water = [], [], [], []
+    fab = osmium.geom.WKBFactory()
+    keys = osmium.filter.KeyFilter('natural', 'highway', 'leisure', 'landuse')
+
+    for o in osmium.FileProcessor(pbf).with_locations().with_areas().with_filter(keys):
+        t = o.tags
+        if o.is_way():
+            if t.get('natural') != 'coastline' and t.get('highway') not in STREETS:
+                continue
+            nodes = [(n.ref, n.lon, n.lat) for n in o.nodes if n.location.valid()]
+            if len(nodes) < 2:
+                continue
+            if t.get('natural') == 'coastline':
+                coast.append([(x, y) for _, x, y in nodes])
+            elif -74.32 < nodes[0][1] < -73.68 and 40.48 < nodes[0][2] < 40.94:
+                roads.append((t.get('highway'), (t.get('name') or '').lower(), nodes, t.get('tunnel') == 'yes'))
+        elif o.is_area():
+            park = t.get('leisure') in ('park', 'nature_reserve') or t.get('landuse') == 'cemetery'
+            if park or t.get('natural') == 'water':
+                try:
+                    g = make_valid(wkb.loads(fab.create_multipolygon(o), hex=True))
+                except RuntimeError:  # an area whose ring doesn't close
+                    continue
+                (parks if park else water).append(g)
+    return coast, roads, parks, water
+
+
+def land_from(coast):
+    """OSM coastline runs with land on its left, so each face votes on what it is."""
+    lines = [LineString(c) for c in coast]
+    faces = list(polygonize(unary_union([line.intersection(CITY) for line in lines] + [CITY.exterior])))
+    tree, votes = STRtree(faces), [0] * len(faces)
+    for c in coast:
+        for (ax, ay), (bx, by) in zip(c, c[1:]):
+            n = math.hypot(bx - ax, by - ay)
+            if n < 1e-6:
+                continue
+            ex, ey = -(by - ay) / n * 2e-6, (bx - ax) / n * 2e-6
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            for side in (1, -1):
+                for i in tree.query(Point(mx + ex * side, my + ey * side), predicate='within'):
+                    votes[i] += side
+    return unary_union([f for f, v in zip(faces, votes) if v > 0])
+
+
+# --- Neighborhoods drawn from street corners ----------------------------------
+
+class Grid:
+    """Street corners by name. E60 and W60 are the numbered streets, A5 the avenue."""
+
+    def __init__(self, roads):
+        self.nodes = defaultdict(dict)
+        for _, name, nodes, _ in roads:
+            for ref, x, y in nodes:
+                if name and -74.03 < x < -73.9 and 40.69 < y < 40.89:
+                    self.nodes[name][ref] = (x, y)
+
+    @staticmethod
+    def full(s):
+        m = re.fullmatch(r'([EWA])(\d+)', s)
+        if not m:
+            return s.lower()
+        n = int(m[2])
+        nth = f'{n}th' if 10 < n % 100 < 14 else f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+        return f'{nth} avenue' if m[1] == 'A' else f"{'east' if m[1] == 'E' else 'west'} {nth} street"
+
+    def at(self, a, b, east=0, north=0):
+        """The corner of a and b, moved by km along the (29° tilted) street grid."""
+        na, nb = self.nodes[self.full(a)], self.nodes[self.full(b)]
+        shared = [na[r] for r in na.keys() & nb.keys()]
+        if not shared:  # streets that stop just short of meeting
+            d, p = min((math.dist(p, q), p) for p in na.values() for q in nb.values())
+            assert d * KY < 0.06, f'{a} and {b} never meet'
+            shared = [p]
+        x, y = (sum(c) / len(shared) for c in zip(*shared))
+        t = math.radians(29)
+        return (x + (east * math.cos(t) + north * math.sin(t)) / KX,
+                y + (north * math.cos(t) - east * math.sin(t)) / KY)
+
+
+def drawn(at):
+    """In cutting order: an earlier one wins where two overlap. Corners pushed far
+    east or west run into the river and are trimmed to the shore."""
+    lex, cpw, bway = 'Lexington Avenue', 'Central Park West', 'Broadway'
+    nick, edge, amst = 'Saint Nicholas Avenue', 'Edgecombe Avenue', 'Amsterdam Avenue'
+    w125, gans, dyck = 'West 125th Street', 'Gansevoort Street', 'Dyckman Street'
+    return {
+        'Tudor City': [at('E40', 'A2'), at('E43', 'A2'), at('E43', 'A1'), at('E40', 'A1')],
+        'Sutton Place': [at('E53', 'A2'), at('E59', 'A2'), at('E59', 'A2', .62), at('E53', 'A2', .62)],
+        'Koreatown': [at('W31', 'A5'), at('W36', 'A5'), at('W36', 'A6'), at('W31', 'A6')],
+        'Times Square': [at('W40', 'A6'), at('W54', 'A6'), at('W54', 'A8'), at('W40', 'A8')],
+        'Union Square': [at('W14', 'A5'), at('W18', 'A5'), at('E18', 'Irving Place'), at('E14', 'Irving Place')],
+        'Meatpacking District': [at(gans, 'Hudson Street'), at('W14', 'A9'), at('W16', 'A9'), at('W16', 'A9', -1.2),
+                                 at(gans, 'Washington Street', -.9)],
+        'NoMad': [at('W26', 'A6'), at('W31', 'A6'), at('W31', 'A5'), at('E31', lex), at('E26', lex)],
+        'Garment District': [at('W34', 'A6'), at('W40', 'A6'), at('W40', 'A9'), at('W34', 'A9')],
+        'Hudson Yards': [at('W30', 'A9'), at('W41', 'A9'), at('W41', 'A9', -1.6), at('W30', 'A9', -1.6)],
+        'Turtle Bay': [at('E42', lex), at('E53', lex), at('E53', lex, 1.1), at('E42', lex, 1.1)],
+        'Carnegie Hill': [at('E86', 'A5'), at('E96', 'A5'), at('E96', 'A3'), at('E86', 'A3')],
+        'Yorkville': [at('E79', 'A3'), at('E96', 'A3'), at('E96', 'A3', 1.4), at('E79', 'A3', 1.4)],
+        'Lenox Hill': [at('E60', 'A5', 0, -.09), at('E77', 'A5'), at('E77', 'A3', 1.1), at('E60', 'A3', 1, -.09)],
+        'Lincoln Square': [at('W59', 'A9', .6), at('W72', cpw), at('W72', cpw, -1.7), at('W59', 'A10', -.9),
+                           at('W59', 'A9')],
+        'Manhattan Valley': [at('W96', cpw), at('W109', cpw), at('W109', cpw, 0, .08), at('W109', bway, 0, .08),
+                             at('W109', bway), at('W100', bway), at('W96', bway)],
+        'Sugar Hill': [at('W145', edge), at('W150', edge), at('W155', edge), at('W155', amst), at('W145', amst)],
+        'Manhattanville': [at(w125, nick), at('W135', nick), at('W135', bway, -1.2), at(w125, bway, -1.2),
+                           at(w125, bway)],
+        'Hudson Heights': [at('W181', bway), at('W187', bway), at('W192', bway), at(dyck, bway),
+                           at(dyck, bway, -.4, .35), at(dyck, bway, -1.6, .35), at('W181', bway, -1.6)],
+    }
+
+
+# --- Putting it together ------------------------------------------------------
+
+def neighborhoods(posters, geojson, grid, land, water):
+    known = {}
+    for f in json.loads(Path(geojson).read_text())['features']:
+        p, g = f['properties'], make_valid(shape(f['geometry'])).buffer(0)
+        k = (p['borough'], RENAME.get(p['neighborhood'], p['neighborhood']))
+        known[k] = known[k].union(g) if k in known else g
+
+    out = {n: g for (b, n), g in known.items() if b in ('Manhattan', 'Brooklyn') and key(n) in posters}
+    # Pediacities leaves off the island's north end.
+    island = next(p for p in polys(land) if p.intersects(out['Roosevelt Island'].representative_point()))
+    out['Roosevelt Island'] = island
+
+    taken = unary_union([known[('Manhattan', 'Central Park')], island])
+    cuts = {}
+    for name, corners in drawn(grid.at).items():
+        assert key(name) in posters, f'no poster for {name}'
+        cuts[name] = Polygon(corners).buffer(0).difference(taken)
+        taken = taken.union(cuts[name])
+    out = {n: (g if n == 'Roosevelt Island' else g.difference(taken)) for n, g in out.items()} | cuts
+
+    missing = posters - {key(n) for n in out}
+    assert not missing, f'no boundary for {missing}; add it to drawn()'
+
+    # Cutting leaves slivers along streets the two sources place differently.
+    # Shave them off, then hand each to the neighbor it shares most edge with.
+    out = {n: g.intersection(land).difference(water) for n, g in out.items()}
+    r = 0.045 / KY
+    bits = []
+    for n, g in out.items():
+        core = g.buffer(-r).buffer(r * 1.5, join_style='mitre').intersection(g)
+        keep = [p for p in polys(core) if km2(p) > .02]
+        bits += [p for p in polys(g.difference(unary_union(keep))) if km2(p) > 5e-5]
+        out[n] = unary_union(keep)
+    for p in bits:
+        near = p.buffer(2e-6)
+        shared = {n: near.intersection(g).area for n, g in out.items()}
+        best = max(shared, key=shared.get)
+        if shared[best]:
+            out[best] = unary_union([out[best], near]).buffer(0)
+    return out
+
+
+def rounded(g, digits=5):
+    m = mapping(g)
+    trim = lambda c: [round(v, digits) for v in c] if isinstance(c[0], float) else [trim(x) for x in c]
+    return {'type': m['type'], 'coordinates': trim(m['coordinates'])}
+
+
+def main(poster_dir, pbf, geojson):
+    files = {key(p.stem): p for p in sorted(Path(poster_dir).glob('*.png'))}
+    coast, roads, parks, water = read_osm(pbf)
+    land = land_from(coast)
+    water = unary_union([w for w in water if km2(w) > .03])
+    hoods = neighborhoods(set(files), geojson, Grid(roads), land, water)
+
+    names = sorted(hoods, key=str.lower)
+    shapes = shapely.coverage_simplify([hoods[n] for n in names], 0.00008)
+    features = []
+    for name, g in zip(names, shapes):
+        assert g.geom_type == 'Polygon', f'{name} is in pieces, which the page does not expect'
+        c = shapely.maximum_inscribed_circle(g, 1e-5).coords[0]
+        features.append({
+            'type': 'Feature',
+            'properties': {'slug': slug(name), 'name': name, 'label': [round(v, 5) for v in c], 'km2': round(km2(g), 2)},
+            'geometry': rounded(g),
+        })
+    (ROOT / 'src/data/nyc-posters.json').write_text(
+        json.dumps({'type': 'FeatureCollection', 'features': features}, separators=(',', ':')) + '\n')
+
+    # The base map. Side streets only where there are posters to zoom in on.
+    inside = unary_union(list(hoods.values())).buffer(0.0005)
+    shapely.prepare(inside)
+    lines = defaultdict(list)
+    for kind, _, nodes, tunnel in roads:
+        line = LineString([(x, y) for _, x, y in nodes])
+        if tunnel:
+            continue
+        if kind in MAJOR:
+            lines['major'].append(line)
+        elif inside.intersects(line):
+            lines['minor'].append(line)
+    ground = land.difference(water).simplify(0.00012)
+    ground = unary_union([p for p in polys(ground) if km2(p) > .003])
+    base = {
+        # Water is everything in the box that land then covers. Water as its own
+        # shape, with every island a hole in it, is too much for MapLibre to fill.
+        'water': CITY,
+        'land': ground,
+        'park': shapely.MultiPolygon(polys(
+            unary_union([p for p in parks if km2(p) > .02]).intersection(land).difference(water).simplify(0.0001))),
+        'major': linemerge(lines['major']).simplify(0.0001),
+        'minor': linemerge(lines['minor']).simplify(0.00005),
+    }
+    (ROOT / 'public/data/nyc-posters-base.json').write_text(json.dumps({
+        'type': 'FeatureCollection',
+        'features': [{'type': 'Feature', 'properties': {'kind': k}, 'geometry': rounded(g, 5 if k == 'minor' else 4)}
+                     for k, g in base.items()],
+    }, separators=(',', ':')) + '\n')
+
+    out = ROOT / 'public/nyc-posters'
+    out.mkdir(exist_ok=True)
+    for name in names:
+        im = Image.open(files[key(name)]).convert('RGB')
+        im.resize((900, 1200), Image.LANCZOS).save(out / f'{slug(name)}.webp', quality=80, method=6)
+    print(f'{len(names)} neighborhoods')
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])
