@@ -4,7 +4,7 @@ import BackLink from '../../components/BackLink.astro';
 import Layout from '../../layouts/Layout.astro';
 import { requireOwner } from '../../lib/auth';
 import { formatWatchedDate } from '../../lib/format';
-import { COMPLETENESS_LABEL, creatorLabel, formatMinutes, isInstagram, totalMinutes } from '../../lib/recipes';
+import { COMPLETENESS_LABEL, creatorLabel, formatMinutes, groupIngredients, isInstagram, totalMinutes } from '../../lib/recipes';
 import { getRecipe } from '../../lib/recipes-db';
 
 export const prerender = false;
@@ -54,11 +54,16 @@ const facts = [
 		recipe.ingredients.length > 0 && (
 			<section>
 				<h2>Ingredients</h2>
-				<ul>
-					{recipe.ingredients.map((i) => (
-						<li>{i}</li>
-					))}
-				</ul>
+				{groupIngredients(recipe.ingredients).map((group) => (
+					<>
+						{group.name && <h3>{group.name}</h3>}
+						<ul>
+							{group.items.map((i) => (
+								<li>{i}</li>
+							))}
+						</ul>
+					</>
+				))}
 			</section>
 		)
 	}
@@ -159,6 +164,10 @@ const facts = [
 	h2 {
 		font-size: 1.15rem;
 		margin: 1.75rem 0 0.5rem;
+	}
+	h3 {
+		font-size: 1rem;
+		margin: 1rem 0 0.35rem;
 	}
 	ul,
 	ol {

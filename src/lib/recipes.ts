@@ -91,6 +91,30 @@ export const isInstagram = (r: Pick<Recipe, 'source_url'>): boolean =>
 export const creatorLabel = (r: Pick<Recipe, 'source_url' | 'creator'>): string | null =>
 	r.creator && isInstagram(r) ? `@${r.creator}` : r.creator;
 
+export interface IngredientGroup {
+	name: string | null;
+	items: string[];
+}
+
+/** Ingredients under their headings. A line belongs to a group when it starts with
+ *  the group's name, as in "Sauce: 2 tbsp soy sauce". Lines without one come first,
+ *  so they never read as part of the group above them. */
+export function groupIngredients(ingredients: string[]): IngredientGroup[] {
+	const groups = new Map<string | null, string[]>([[null, []]]);
+
+	for (const line of ingredients) {
+		// No digit, comma or parenthesis in a name: that colon is part of the ingredient.
+		const [, name = null, item = line] = /^([^:,(\d]{1,40}):\s+(.+)$/.exec(line) ?? [];
+
+		const items = groups.get(name) ?? [];
+
+		items.push(item.charAt(0).toUpperCase() + item.slice(1));
+		groups.set(name, items);
+	}
+
+	return [...groups].flatMap(([name, items]) => (items.length ? { name, items } : []));
+}
+
 export interface SkippedRecipe {
 	id: string;
 	reason: string;
