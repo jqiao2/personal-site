@@ -1,0 +1,140 @@
+---
+// A map of New York with a poster for each neighborhood: point at one and its
+// poster shows beside the map. Static. The posters are drawn in the flight-poster
+// repo; the images, the boundaries and the base map all come out of
+// scripts/nyc-posters/build.py, so there are no map tiles and no API key.
+import hoods from '../../data/nyc-posters.json';
+import Layout from '../../layouts/Layout.astro';
+
+const places = hoods.features.map((f) => f.properties);
+---
+
+<Layout title="New York Posters" wide>
+	<h1>New York Posters</h1>
+	<div class="np">
+		<div class="np__map" data-map aria-label="Map of New York neighborhoods with a poster"></div>
+		<div class="np__side" data-side>
+			<p class="np__hint" data-hint>
+				<span class="np__hover">Hover over</span><span class="np__tap">Tap</span> a neighborhood to see its poster.
+			</p>
+			<a data-link hidden><img data-poster width="900" height="1200" alt="" /></a>
+		</div>
+	</div>
+	<ul class="np__list">
+		{
+			places.map(({ slug, name }) => (
+				<li>
+					<button type="button" data-slug={slug}>
+						{name}
+					</button>
+				</li>
+			))
+		}
+	</ul>
+</Layout>
+
+<style>
+	.np {
+		--np-h: clamp(420px, calc(100vh - 190px), 860px);
+		display: grid;
+		/* The poster is 3:4, so the map's height decides how wide it may be. */
+		grid-template-columns: minmax(0, 1fr) min(50%, calc(var(--np-h) * 0.75));
+		gap: 1.25rem;
+		position: relative;
+	}
+
+	.np__map {
+		height: var(--np-h);
+		border: 1px solid var(--border);
+	}
+
+	.np__side {
+		display: flex;
+		align-items: flex-start;
+	}
+
+	.np__side a {
+		display: block;
+		width: 100%;
+	}
+
+	.np__side a[hidden] {
+		display: none;
+	}
+
+	.np__side img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+
+	.np__hint {
+		margin: 0;
+		color: var(--ink-soft);
+	}
+
+	.np__tap {
+		display: none;
+	}
+
+	@media (hover: none) {
+		.np__hover {
+			display: none;
+		}
+
+		.np__tap {
+			display: inline;
+		}
+	}
+
+	.np__list {
+		list-style: none;
+		margin: 1.25rem 0 0;
+		padding: 0;
+		columns: 9.5rem;
+		column-gap: 1.25rem;
+	}
+
+	.np__list button {
+		font: inherit;
+		font-size: 0.95rem;
+		text-align: left;
+		width: 100%;
+		padding: 0.1rem 0.35rem;
+		border: 0;
+		background: none;
+		color: var(--fg);
+		cursor: pointer;
+	}
+
+	.np__list button[aria-current] {
+		background: var(--accent);
+		color: var(--paper);
+	}
+
+	/* No room beside the map: the poster sits on New Jersey instead. */
+	@media (max-width: 720px) {
+		.np {
+			display: block;
+			--np-h: 72vh;
+		}
+
+		.np__side {
+			position: absolute;
+			left: 8px;
+			bottom: 8px;
+			width: 43%;
+			z-index: 2;
+		}
+
+		.np__hint {
+			background: var(--card);
+			padding: 0.3rem 0.6rem;
+			font-size: 0.85rem;
+		}
+	}
+</style>
+
+<script>
+	import '../../scripts/nyc-posters';
+</script>
