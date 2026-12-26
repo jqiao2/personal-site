@@ -60,8 +60,8 @@
 		"lon": -75.44
 	},
 	"amman": {
-		"iata": "ADJ",
-		"lat": 31.97,
+		"iata": "AMM",
+		"lat": 31.72,
 		"lon": 35.99
 	},
 	"amritsar": {
@@ -585,9 +585,9 @@
 		"lon": -79.94
 	},
 	"greenville": {
-		"iata": "PGV",
-		"lat": 35.64,
-		"lon": -77.38
+		"iata": "GSP",
+		"lat": 34.9,
+		"lon": -82.22
 	},
 	"grenada": {
 		"iata": "GND",
@@ -1070,9 +1070,9 @@
 		"lon": -93.22
 	},
 	"montego-bay": {
-		"iata": "BAY",
-		"lat": 47.66,
-		"lon": 23.46
+		"iata": "MBJ",
+		"lat": 18.5,
+		"lon": -77.91
 	},
 	"monterrey": {
 		"iata": "MTY",
@@ -1170,9 +1170,9 @@
 		"lon": -90.26
 	},
 	"newcastle": {
-		"iata": "NCS",
-		"lat": -27.77,
-		"lon": 29.98
+		"iata": "NCL",
+		"lat": 55.04,
+		"lon": -1.69
 	},
 	"nice-alpes-maritimes": {
 		"iata": "NCE",
@@ -1260,9 +1260,9 @@
 		"lon": -75.67
 	},
 	"oxford": {
-		"iata": "UOX",
-		"lat": 34.38,
-		"lon": -89.54
+		"iata": "OXC",
+		"lat": 41.48,
+		"lon": -73.14
 	},
 	"palermo": {
 		"iata": "PMO",
@@ -1565,14 +1565,14 @@
 		"lon": -122.37
 	},
 	"san-jose": {
+		"iata": "SJC",
+		"lat": 37.36,
+		"lon": -121.93
+	},
+	"san-jos": {
 		"iata": "SJO",
 		"lat": 9.99,
 		"lon": -84.21
-	},
-	"san-jos": {
-		"iata": "JOS",
-		"lat": 9.64,
-		"lon": 8.87
 	},
 	"san-juan": {
 		"iata": "SJU",
@@ -1593,6 +1593,11 @@
 		"iata": "SFM",
 		"lat": 43.39,
 		"lon": -70.71
+	},
+	"santiago": {
+		"iata": "STI",
+		"lat": 19.4,
+		"lon": -70.6
 	},
 	"santiago-scl": {
 		"iata": "SCL",
