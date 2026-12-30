@@ -27,3 +27,9 @@ New York extract. What it took:
 - **`fitBounds` is loose on a turned map.** It frames the north-up box, so at 29°
   Brooklyn filled two thirds of the map. Measure the shapes along the turned axes
   and `jumpTo` instead.
+- **A poster folder grows past the page's layout.** On a phone the poster used to
+  float over Queens because Queens was empty. Once every borough has posters,
+  nothing on the map is free to cover: put the poster under the map.
+- **Check Pediacities under another name first.** Of 18 posters it seemed to lack,
+  7 were there as "Ditmars Steinway", "East Morrisania" and so on (`RENAME` in
+  build.py). Only the other 11 needed drawing.
