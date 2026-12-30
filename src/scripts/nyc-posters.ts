@@ -244,8 +244,7 @@ if (host && link && poster && hint) {
 
 		const zoom = Math.min(Math.log2(scale), maxZoom);
 
-		// On a phone the poster covers the top right, so keep to the bottom instead.
-		const y = innerWidth > 720 ? (top + bottom) / 2 : bottom - (host.clientHeight / 2 - 48) / (512 * 2 ** zoom);
+		const y = (top + bottom) / 2;
 
 		map.jumpTo({
 			center: new maplibregl.MercatorCoordinate(x * cos - y * sin, x * sin + y * cos).toLngLat(),

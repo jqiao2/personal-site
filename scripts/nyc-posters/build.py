@@ -15,7 +15,7 @@ Boundaries come from the Pediacities neighborhoods where one exists. It has no
 Koreatown, Tudor City and so on, so those are drawn below from street corners,
 looked up in OpenStreetMap, and cut out of whatever they sit inside: a point on
 the map belongs to exactly one poster. A new poster that is in neither stops the
-script; add it to one of the drawn_ functions.
+script; add it to RENAME or one of the drawn_ functions.
 """
 import json
 import math
@@ -39,23 +39,44 @@ KX, KY = 84.4, 111.1  # km per degree here
 MAJOR = {'motorway', 'trunk', 'primary', 'secondary'}
 STREETS = MAJOR | {'tertiary', 'residential', 'unclassified', 'living_street'}
 # Pediacities' name: the poster's
-RENAME = {'Gramercy': 'Gramercy Park', 'Prospect-Lefferts Gardens': 'Prospect Lefferts Gardens'}
-# Places with no poster of their own: the poster that speaks for them. Greenwood
-# Heights shows the cemetery's gates, and Marine Park the airfield's hangars.
+RENAME = {
+    'Claremont Village': 'Claremont',
+    'Columbia St': 'Columbia Street',
+    'Ditmars Steinway': 'Steinway',
+    'East Morrisania': 'Crotona Park East',
+    'Flushing Meadows Corona Park': 'Flushing Meadows',
+    'Gramercy': 'Gramercy Park',
+    'John F. Kennedy International Airport': 'JFK Airport',
+    'LaGuardia Airport': 'LaGuardia',
+    'Prospect-Lefferts Gardens': 'Prospect Lefferts Gardens',
+}
+# Pediacities files the bay under Brooklyn; its poster says Queens.
+BOROUGH = {'Jamaica Bay': 'Queens'}
+# Places with no poster of their own: the poster that speaks for them.
 ABSORB = {
-    'Columbia St': 'Red Hook',
-    'East Williamsburg': 'Williamsburg',
-    'Floyd Bennett Field': 'Marine Park',
-    'Fort Hamilton': 'Bay Ridge',
-    'Green-Wood Cemetery': 'Greenwood Heights',
-    'Sea Gate': 'Coney Island',
-    'South Slope': 'Park Slope',
+    'Clason Point': 'Soundview',
+    'Mount Hope': 'Tremont',
+    'North Riverdale': 'Riverdale',
+    'Unionport': 'Castle Hill',
 }
 # Drawn ones that may only take from one neighborhood, whatever else they overlap.
-ONLY_FROM = {'Greenwood Heights': 'Sunset Park'}
-# Where each borough's street names are looked up: both have a Broadway.
+ONLY_FROM = {
+    'Edgewater Park': 'Throgs Neck',
+    'Greenwood Heights': 'Sunset Park',
+    'Harding Park': 'Clason Point',
+    'Hunters Point': 'Long Island City',
+    'Kingsbridge Heights': 'Kingsbridge',
+    'Murray Hill, Queens': 'Flushing',
+    'Queensbridge': 'Long Island City',
+    'Van Cortlandt Village': 'Kingsbridge',
+}
+# Nothing drawn may take from these, poster or not.
+WHOLE = ['Bronx Park', 'Central Park', 'Crotona Park', 'Roosevelt Island']
+# Where each borough's street names are looked up: most have a Broadway.
 MANHATTAN = (-74.03, 40.69, -73.9, 40.89)
 BROOKLYN = (-74.05, 40.57, -73.85, 40.695)
+BRONX = (-73.94, 40.79, -73.76, 40.92)
+QUEENS = (-73.97, 40.54, -73.7, 40.8)
 
 
 def key(name):
@@ -203,25 +224,71 @@ def drawn_brooklyn(at):
     }
 
 
+def drawn_bronx(at):
+    park, wbridge, jerome, webster = 'Bronx Park East', 'Williamsbridge Road', 'Jerome Avenue', 'Webster Avenue'
+    third, southern, bailey, vcp = 'Third Avenue', 'Southern Boulevard', 'Bailey Avenue', 'Van Cortlandt Park South'
+    fort, sedgwick, goulden, w205 = 'Fort Independence Street', 'Sedgwick Avenue', 'Goulden Avenue', 'West 205th Street'
+    sound, mosholu, obrien = 'Soundview Avenue', 'East Mosholu Parkway South', "O'Brien Avenue"
+    return {
+        'Bedford Park': [at(mosholu, jerome), at(mosholu, webster), at('East 194th Street', webster),
+                         at('East 196th Street', jerome)],
+        'Van Cortlandt Village': [at(bailey, 'West 231st Street'), at(bailey, 'West 238th Street'), at(vcp, bailey),
+                                  at(vcp, 'Gouverneur Avenue'), at(mosholu, jerome, .1, .5), at(mosholu, jerome),
+                                  at(w205, jerome), at(goulden, w205), at(fort, sedgwick)],
+        'Kingsbridge Heights': [at(bailey, sedgwick), at('West Kingsbridge Road', bailey),
+                                at(bailey, 'West 231st Street'), at(fort, sedgwick), at(goulden, w205),
+                                at(w205, jerome), at('West Kingsbridge Road', jerome),
+                                at('West Kingsbridge Road', jerome, 0, -.8)],
+        'Pelham Parkway': [at(park, 'Waring Avenue'), at(wbridge, 'Waring Avenue'), at(wbridge, 'Lydig Avenue'),
+                           at(park, 'Lydig Avenue')],
+        'East Tremont': [at(third, 'East 182nd Street'), at(southern, 'East 182nd Street'),
+                         at(southern, 'East 175th Street'), at('Crotona Park North', 'Crotona Park East'),
+                         at(third, 'East 175th Street')],
+        'Harding Park': [at(obrien, sound, -.6), at(obrien, sound), at(sound, 'Gildersleeve Avenue'),
+                         at('White Plains Road', 'Sunset Boulevard'), at('White Plains Road', 'Sunset Boulevard', 0, -.6),
+                         at(obrien, sound, -1, -.6)],
+        # No streets meet at its edge: this follows the inlet, then the expressway, to the Sound.
+        'Edgewater Park': [(-73.814, 40.824), (-73.811, 40.8215), (-73.8098, 40.82), (-73.8062, 40.8186),
+                           (-73.8, 40.8186), (-73.8, 40.827), (-73.8115, 40.8262)],
+    }
+
+
+def drawn_queens(at):
+    northern, roosevelt, seaver, vernon = 'Northern Boulevard', 'Roosevelt Avenue', 'Seaver Way', 'Vernon Boulevard'
+    s21, plaza = '21st Street', 'Queens Plaza South'
+    return {
+        'Hunters Point': [at('44th Drive', vernon, -.6), at('44th Drive', s21), at('Jackson Avenue', s21),
+                          at('Borden Avenue', s21), at('Borden Avenue', s21, 0, -.8), at('54th Avenue', '2nd Street', -.9, -.5)],
+        'Queensbridge': [at('40th Avenue', vernon, -.4), at('40th Avenue', s21), at(plaza, s21), at(plaza, vernon, -.4)],
+        'Murray Hill, Queens': [at(northern, '149th Street'), at(northern, '162nd Street'), at('45th Avenue', '162nd Street'),
+                                at('45th Avenue', 'Parsons Boulevard')],
+        'Willets Point': [at(roosevelt, seaver), at(northern, seaver), at(northern, 'Willets Point Boulevard'),
+                          at(roosevelt, seaver, .25, .38)],
+    }
+
+
 # --- Putting it together ------------------------------------------------------
 
 def neighborhoods(posters, geojson, roads, land, water):
     known = {}
     for f in json.loads(Path(geojson).read_text())['features']:
         p, g = f['properties'], make_valid(shape(f['geometry'])).buffer(0)
-        k = (p['borough'], RENAME.get(p['neighborhood'], p['neighborhood']))
+        name = RENAME.get(p['neighborhood'], p['neighborhood'])
+        k = (BOROUGH.get(name, p['borough']), name)
         known[k] = known[k].union(g) if k in known else g
 
-    borough = {n: b for b, n in known if b in ('Manhattan', 'Brooklyn')}
+    borough = {n: b for b, n in known if b != 'Staten Island'}
     out = {n: known[b, n] for n, b in borough.items() if key(n) in posters}
     # Pediacities leaves off the island's north end.
     island = next(p for p in polys(land) if p.intersects(out['Roosevelt Island'].representative_point()))
-    out['Roosevelt Island'] = island
+    out['Roosevelt Island'] = known['Manhattan', 'Roosevelt Island'] = island
 
-    taken = unary_union([known[('Manhattan', 'Central Park')], island])
+    taken = unary_union([known[borough[n], n] for n in WHOLE])
     cuts = {}
     for b, shapes in (('Manhattan', drawn_manhattan(Grid(roads, MANHATTAN).at)),
-                      ('Brooklyn', drawn_brooklyn(Grid(roads, BROOKLYN).at))):
+                      ('Brooklyn', drawn_brooklyn(Grid(roads, BROOKLYN).at)),
+                      ('Bronx', drawn_bronx(Grid(roads, BRONX).at)),
+                      ('Queens', drawn_queens(Grid(roads, QUEENS).at))):
         for name, corners in shapes.items():
             assert key(name) in posters, f'no poster for {name}'
             borough[name] = b
@@ -229,13 +296,13 @@ def neighborhoods(posters, geojson, roads, land, water):
             if name in ONLY_FROM:
                 cuts[name] = cuts[name].intersection(known[b, ONLY_FROM[name]])
             taken = taken.union(cuts[name])
-    out = {n: (g if n == 'Roosevelt Island' else g.difference(taken)) for n, g in out.items()} | cuts
+    out = {n: (g if n in WHOLE else g.difference(taken)) for n, g in out.items()} | cuts
     for name, into in ABSORB.items():
         assert key(name) not in posters, f'{name} has a poster now; take it out of ABSORB'
         out[into] = out[into].union(known[borough[name], name].difference(unary_union(list(out.values()))))
 
     missing = posters - {key(n) for n in out}
-    assert not missing, f'no boundary for {missing}; add it to drawn_manhattan() or drawn_brooklyn()'
+    assert not missing, f'no boundary for {missing}; add it to RENAME or a drawn_ function'
 
     # Cutting leaves slivers along streets the two sources place differently.
     # Shave them off, then hand each to the neighbor it shares most edge with.
