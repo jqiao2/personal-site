@@ -1,14 +1,18 @@
 import type { APIRoute } from 'astro';
 import {
 	checkPassword,
+	createDeviceToken,
 	createSessionToken,
+	isKnownDevice,
 	COOKIE_NAME,
+	DEVICE_COOKIE,
 	OWNER_HINT_COOKIE,
 	sessionCookieOptions,
 	ownerHintCookieOptions,
+	deviceCookieOptions,
 } from '../../../lib/auth';
 import { json, apiError } from '../../../lib/http';
-import { clearFailures, clientIp, isLockedOut, recordFailure, WINDOW_MINUTES } from '../../../lib/login-limit';
+import { claimAttempt, clearFailures, clientIp, WINDOW_MINUTES } from '../../../lib/login-limit';
 
 export const prerender = false;
 
@@ -29,15 +33,11 @@ export const POST: APIRoute = async (ctx) => {
 
 	const ip = clientIp(request, safeClientAddress(() => ctx.clientAddress));
 
-	if (await isLockedOut(ip)) {
+	if (!(await claimAttempt(ip, await isKnownDevice(cookies)))) {
 		return json({ error: 'too many attempts' }, 429, { 'retry-after': String(WINDOW_MINUTES * 60) });
 	}
 
-	if (!checkPassword(body.password ?? '')) {
-		await recordFailure(ip);
-
-		return apiError('invalid password', 401);
-	}
+	if (!checkPassword(body.password ?? '')) return apiError('invalid password', 401);
 
 	await clearFailures(ip);
 
@@ -45,6 +45,7 @@ export const POST: APIRoute = async (ctx) => {
 	// The readable companion, set in lockstep so the header can hide the "Log in"
 	// button client-side on statically-served pages. Carries no authority.
 	cookies.set(OWNER_HINT_COOKIE, '1', ownerHintCookieOptions());
+	cookies.set(DEVICE_COOKIE, await createDeviceToken(), deviceCookieOptions());
 
 	return json({ ok: true });
 };

@@ -693,7 +693,7 @@ export interface MovieLog {
  * makes the diary's infinite scroll serve one row twice and drop another.
  */
 export async function listLogs(limit = 1000, offset = 0): Promise<LogListItem[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('logs_with_movie')
 		.select(
 			'id, watched_date, rating, review_text, rewatched, liked, created_at, ' +
@@ -913,7 +913,7 @@ function isMissingRelation(err: { code?: string; message?: string } | null): boo
  * before migration 0013 creates the table.
  */
 export async function listFriends(): Promise<string[]> {
-	const { data, error } = await supabasePublic.from('friends').select('name, log_friends(count)');
+	const { data, error } = await supabaseAdmin.from('friends').select('name, log_friends(count)');
 
 	if (error) {
 		if (isMissingRelation(error)) return [];
@@ -940,7 +940,7 @@ async function listFriendsForLogs(logIds: number[]): Promise<Map<number, string[
 
 	if (logIds.length === 0) return byLog;
 
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('log_friends')
 		.select('log_id, friends(name)')
 		.in('log_id', logIds);
@@ -1576,7 +1576,7 @@ export async function getFilmLogStats(): Promise<FilmLogStats> {
 
 	const [watched, diary, watchlist, liked, thisYear, ratings] = await Promise.all([
 		supabasePublic.from('watched').select('*', head),
-		supabasePublic.from('logs_with_movie').select('*', head),
+		supabaseAdmin.from('logs_with_movie').select('*', head),
 		supabasePublic.from('watchlist').select('*', head),
 		supabasePublic.from('watched').select('*', head).eq('liked', true),
 		supabasePublic.from('watched').select('*', head).gte('first_watched', `${year}-01-01`),
@@ -1894,7 +1894,8 @@ function emptyDims(): FilmLogDims {
 async function loadFilmLogDims(): Promise<Map<number, FilmLogDims>> {
 	const byMovie = new Map<number, FilmLogDims>();
 
-	const { data, error } = await supabasePublic
+	// Service role: the anon key can't read who was there (0092).
+	const { data, error } = await supabaseAdmin
 		.from('logs')
 		.select(
 			'movie_id, rewatched, medium, theaters(name, city), formats(name), ' +

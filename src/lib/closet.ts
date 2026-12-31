@@ -2,7 +2,7 @@
 // two walls of disc cases. Reads the whole of both collections plus the diary,
 // and turns each film into a spine — color, case, number and the three sort
 // ranks the page's toggle switches between — so the .astro file stays markup.
-import { supabasePublic } from './supabase';
+import { supabaseAdmin, supabasePublic } from './supabase';
 import { seed01 } from './books-view';
 import { excerpt, formatWatchedDate, starText } from './format';
 import { imageUrl } from './tmdb';
@@ -186,7 +186,7 @@ export async function loadCloset(): Promise<Closet> {
 			supabasePublic.from('watchlist').select(`id, added_at, ${MOVIE}`).order('id').range(from, to),
 		),
 		readAll<LogRow>('closet logs', (from, to) =>
-			supabasePublic
+			supabaseAdmin
 				.from('logs_with_movie')
 				.select('id, tmdb_id, watched_date, rating, review_text, liked, rewatched')
 				.order('watched_date', { ascending: false, nullsFirst: false })

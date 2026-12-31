@@ -257,9 +257,9 @@ const hasRoute = Boolean(activity.polyline);
 const activityPinned = isOwner ? await isPinned('move', activity.id) : false;
 
 const [streams, laps, parent, children, thresholds] = await Promise.all([
-	getActivityStreams(activity.id),
+	getActivityStreams(activity.id, isOwner),
 	listActivityLaps(activity.id),
-	activity.parent_id ? getActivity(activity.parent_id) : Promise.resolve(null),
+	activity.parent_id ? getActivity(activity.parent_id, isOwner) : Promise.resolve(null),
 	activity.parent_id ? Promise.resolve([]) : listActivityChildren(activity.id, isOwner),
 	thresholdsOn(activity.local_date),
 ]);

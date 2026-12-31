@@ -34,17 +34,6 @@ export interface PreparedPhoto {
 /** Long edge, in pixels, of a stored photograph. */
 export const MAX_EDGE = 1600;
 
-/**
- * Re-encode anything above this, even when its dimensions are fine.
- *
- * Low enough to catch a correctly-sized frame that is merely encoded at camera
- * quality: at MAX_EDGE this encoder lands around 200–400 KB, so anything
- * meaningfully above that has headroom left in it. Below the line the file the
- * camera wrote is kept rather than paying a second lossy pass to save a few
- * kilobytes.
- */
-const REENCODE_OVER = 600 * 1024;
-
 /** Encoder quality, for either format. */
 const QUALITY = 0.82;
 
@@ -68,7 +57,14 @@ async function encode(canvas: HTMLCanvasElement): Promise<Blob | null> {
 	return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
 }
 
-/** Decode, measure and (when it helps) shrink a picked file into an uploadable. */
+/**
+ * Decode, measure and re-encode a picked file into an uploadable, or throw a
+ * message for the owner when it can't be.
+ *
+ * ALWAYS re-encoded, however small it already is. The bucket is public, and the
+ * file a phone writes carries where it was taken; the canvas keeps the pixels
+ * and nothing else. The original is never sent as a fallback for the same reason.
+ */
 export async function preparePhoto(file: File): Promise<PreparedPhoto> {
 	// `from-image` so a portrait held sideways is stored the way up it was taken:
 	// the EXIF rotation a phone records is applied to the pixels here, and canvas
@@ -78,22 +74,11 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
 	try {
 		bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
 	} catch {
-		// A format this browser cannot decode still goes up as it arrived,
-		// unmeasured. Refusing it here would be guessing on the server's behalf
-		// about what it can store.
-		return { file, url: URL.createObjectURL(file), width: 0, height: 0 };
+		throw new Error(`${file.name}: this browser can't read that photo format.`);
 	}
 
 	const { width, height } = bitmap;
 	const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
-
-	// Small enough already: keep the file the camera wrote rather than paying a
-	// second lossy encode for nothing.
-	if (scale === 1 && file.size <= REENCODE_OVER) {
-		bitmap.close();
-
-		return { file, url: URL.createObjectURL(file), width, height };
-	}
 
 	const w = Math.round(width * scale);
 	const h = Math.round(height * scale);
@@ -104,17 +89,7 @@ export async function preparePhoto(file: File): Promise<PreparedPhoto> {
 	bitmap.close();
 	const blob = await encode(canvas);
 
-	if (!blob) return { file, url: URL.createObjectURL(file), width, height };
-
-	// An image that was already within MAX_EDGE can come out of the encoder
-	// bigger than it went in — something compressed harder than this by whoever
-	// made it, or a flat graphic that JPEG handles worse than the PNG it arrived
-	// as. Keep whichever is actually smaller. When the dimensions did change the
-	// new file wins regardless: those pixels are the point, and `width`/`height`
-	// below have to describe the file being sent.
-	if (scale === 1 && blob.size >= file.size) {
-		return { file, url: URL.createObjectURL(file), width, height };
-	}
+	if (!blob) throw new Error(`${file.name}: could not process that photo.`);
 
 	// The extension has to follow the re-encode: the server derives the stored
 	// object's name from this one, and a JPEG called .heic would be served with

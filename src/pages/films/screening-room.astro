@@ -19,7 +19,9 @@ import { addWeeks, buildWeeks, weekMonday } from '../../lib/screening-calendar';
 // Rendered on demand — reflects the live database.
 export const prerender = false;
 
-const [queue, isOwner] = await Promise.all([listQueue(), requireOwner(Astro.cookies)]);
+const isOwner = await requireOwner(Astro.cookies);
+
+const queue = await listQueue(isOwner);
 
 const calSync = isOwner && calendarConfigured();
 

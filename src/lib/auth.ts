@@ -3,7 +3,8 @@
 //
 // Flow: POST /api/auth/login with the password → we set an httpOnly, signed
 // cookie → write endpoints call requireOwner() to check it. The cookie value is
-// `<expiry>.<hmac>`, signed with SESSION_SECRET so it can't be forged.
+// `<expiry>.<hmac>`, signed with SESSION_SECRET and the password so it can't be
+// forged. To sign every device out, change either one in Vercel and redeploy.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 
@@ -33,6 +34,13 @@ export const OWNER_HINT_COOKIE = 'owner';
 // just a timestamp.
 export const WRITE_STAMP_COOKIE = 'wv';
 
+// Marks a browser that has signed in before, for a year. It signs nobody in: it
+// only lets that browser past the site-wide cap on failed logins, so a stranger
+// using the cap up can't lock the owner out (login-limit.ts).
+export const DEVICE_COOKIE = 'known_device';
+
+const DEVICE_AGE_SECONDS = 60 * 60 * 24 * 365;
+
 export const MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
 const encoder = new TextEncoder();
@@ -54,7 +62,8 @@ function base64url(bytes: ArrayBuffer): string {
 async function hmac(data: string): Promise<string> {
 	const key = await crypto.subtle.importKey(
 		'raw',
-		encoder.encode(secret()),
+		// The password is part of the key, so changing it ends every session.
+		encoder.encode(`${secret()}\n${import.meta.env.ADMIN_PASSWORD ?? ''}`),
 		{ name: 'HMAC', hash: 'SHA-256' },
 		false,
 		['sign'],
@@ -124,14 +133,25 @@ export function checkSyncToken(
 }
 
 /** Mint a signed session token that expires MAX_AGE_SECONDS from now. */
-export async function createSessionToken(): Promise<string> {
-	const exp = Date.now() + MAX_AGE_SECONDS * 1000;
-	const sig = await hmac(String(exp));
+export function createSessionToken(): Promise<string> {
+	return createToken('session', MAX_AGE_SECONDS);
+}
+
+export function createDeviceToken(): Promise<string> {
+	return createToken('device', DEVICE_AGE_SECONDS);
+}
+
+/** What a token is for is signed with it, so one kind can't pass for the other. */
+type TokenUse = 'session' | 'device';
+
+async function createToken(use: TokenUse, seconds: number): Promise<string> {
+	const exp = Date.now() + seconds * 1000;
+	const sig = await hmac(`${use}:${exp}`);
 
 	return `${exp}.${sig}`;
 }
 
-async function isValidToken(token: string | undefined): Promise<boolean> {
+async function isValidToken(use: TokenUse, token: string | undefined): Promise<boolean> {
 	if (!token) return false;
 	const dot = token.lastIndexOf('.');
 
@@ -141,7 +161,7 @@ async function isValidToken(token: string | undefined): Promise<boolean> {
 	const exp = Number.parseInt(expPart, 10);
 
 	if (!Number.isFinite(exp) || exp < Date.now()) return false;
-	const expected = await hmac(expPart);
+	const expected = await hmac(`${use}:${expPart}`);
 
 	return safeEqual(sig, expected);
 }
@@ -175,7 +195,12 @@ function isDevOwner(): boolean {
 export function requireOwner(cookies: AstroCookies): Promise<boolean> {
 	if (isDevOwner()) return Promise.resolve(true);
 
-	return isValidToken(cookies.get(COOKIE_NAME)?.value);
+	return isValidToken('session', cookies.get(COOKIE_NAME)?.value);
+}
+
+/** True when this browser has signed in within the last year. */
+export function isKnownDevice(cookies: AstroCookies): Promise<boolean> {
+	return isValidToken('device', cookies.get(DEVICE_COOKIE)?.value);
 }
 
 /** True for Vercel's cron, which sends `Bearer $CRON_SECRET` when that is set. */
@@ -202,6 +227,10 @@ export function sessionCookieOptions(): {
 		path: '/',
 		maxAge: MAX_AGE_SECONDS,
 	};
+}
+
+export function deviceCookieOptions(): ReturnType<typeof sessionCookieOptions> {
+	return { ...sessionCookieOptions(), maxAge: DEVICE_AGE_SECONDS };
 }
 
 /** Options for the owner-hint cookie: identical to the session cookie's except

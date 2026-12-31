@@ -4,9 +4,9 @@
 // module is the reads and writes, and re-exports that one so pages only ever
 // import from here.
 //
-// Schema: supabase/migrations/0036_gear_lifecycle.sql. Reads go through the
-// anon client (publicly readable, like the rest of the activity log); the
-// writes take the service-role client and are only called after requireOwner()
+// Schema: supabase/migrations/0036_gear_lifecycle.sql. Reads and
+// writes go through the service-role client (the anon key can't read the
+// activity log, 0092); the writes are only called after requireOwner()
 // at the API-route layer — the same owner-gated write convention the rest of
 // the activity log uses.
 //
@@ -18,7 +18,7 @@
 // an old ride is re-tagged — everything on these pages is summed from the
 // activities themselves. PostgREST has no GROUP BY over a view, so the sum
 // happens here in JS over a paged read, exactly as listActivityFacets does.
-import { supabaseAdmin, supabasePublic } from './supabase';
+import { supabaseAdmin } from './supabase';
 import type { ActivityGear, GearKind } from './activities';
 import {
 	COMPONENT_ORDER,
@@ -70,7 +70,7 @@ async function readRides(gearId?: number): Promise<Map<number, GearRide[]>> {
 	const byGear = new Map<number, GearRide[]>();
 
 	for (let offset = 0; ; offset += PAGE) {
-		let req = supabasePublic
+		let req = supabaseAdmin
 			.from('activity_list')
 			.select('gear_id, sport, sub_sport, local_date, distance_m, moving_seconds, elevation_gain_m')
 			.not('gear_id', 'is', null);
@@ -125,7 +125,7 @@ export async function listGearWithUse(): Promise<GearWithUse[]> {
  * runs the same query; this copy exists so the gear pages don't pull in the
  * 1,000-line activities module for one select.) */
 async function listGearRows(): Promise<ActivityGear[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_gear')
 		.select('*')
 		.order('retired_at', { ascending: true, nullsFirst: true })
@@ -153,8 +153,8 @@ export interface GearDetail {
  * there's no such gear. */
 export async function getGearDetail(id: number): Promise<GearDetail | null> {
 	const [gearRes, componentsRes, ridesByGear] = await Promise.all([
-		supabasePublic.from('activity_gear').select('*').eq('id', id).maybeSingle(),
-		supabasePublic
+		supabaseAdmin.from('activity_gear').select('*').eq('id', id).maybeSingle(),
+		supabaseAdmin
 			.from('gear_components')
 			.select('*')
 			.eq('gear_id', id)

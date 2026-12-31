@@ -24,7 +24,7 @@
 import { siteYear } from './day';
 import { exertionLabel } from './activity-tokens';
 import { sportMeta } from './sports';
-import { supabasePublic } from './supabase';
+import { supabaseAdmin } from './supabase';
 import { visitorQuery } from './activity-privacy';
 import {
 	isActivitySort,
@@ -241,14 +241,14 @@ export interface ActivityFacetsPayload {
 async function columnBounds(column: string): Promise<ActivityBounds | null> {
 	try {
 		const [{ data: lo }, { data: hi }] = await Promise.all([
-			supabasePublic
+			supabaseAdmin
 				.from('activity_list')
 				.select(column)
 				.is('parent_id', null)
 				.not(column, 'is', null)
 				.order(column, { ascending: true })
 				.limit(1),
-			supabasePublic
+			supabaseAdmin
 				.from('activity_list')
 				.select(column)
 				.is('parent_id', null)

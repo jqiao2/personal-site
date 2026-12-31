@@ -33,7 +33,7 @@ export async function monthItemsPublic(key: string, isOwner: boolean): Promise<J
 	const [watches, reading, visits, activities] = await Promise.all([
 		listMonthWatches(key),
 		getReadingMonth(key),
-		listMonthVisits(key),
+		listMonthVisits(key, isOwner),
 		// isOwner=false → redactActivities strips every private row to sport+date.
 		listActivitiesForMonth(key, isOwner),
 	]);
