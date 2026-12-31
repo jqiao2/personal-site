@@ -15,13 +15,17 @@
 - Titles in the email can be wrong ("Farsi Spoken with English Subtitles",
   "Screen Unseen"). Match by date and theater against theater logs instead. The
   log can be a day or two off the showtime.
-- A logged AMC film with no order email is common. Those rows are flagged
-  `true` and use a standard price for that theater.
-- There are no emails for the monthly charge. `FEES` is derived from the
-  price-change notices.
+- Some A-List bookings never get an email. AMC's order history (`/my-amc/history`,
+  signed in) has them all back to 2024, with the monthly charges and full prices
+  per order. Start there next time. A film in neither wasn't booked on A-List.
+- The baseline is a free Stubs member, not list price. Matinee prices are already
+  in the order; half price on Tuesdays and Wednesdays (from 2025-07-08) is not,
+  because an A-List order never shows it. It comes off the evening base price only,
+  and goes by the showtime's weekday, not the log date.
 - Gmail's web view can be paged from the open message by dispatching
   mousedown/mouseup/click on the visible `[aria-label="Older"]` button, which
   reads a hundred orders in a few calls.
 
 ## Seen
 - 2026-12-31 — 114 AMC viewings (13 without a receipt) and 16 elsewhere.
+- 2026-12-31 — order history replaced 11 estimates and confirmed the fees; two films with no booking were dropped, leaving 112.

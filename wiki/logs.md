@@ -248,3 +248,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-30 — /projects/nyc-posters: every poster is signed in its bottom border by `scripts/nyc-posters/watermark.py`, which `build.py` calls. The mark is cut by `cut_mark.py` with the lettering engine in flight-poster, and inked in each poster's darkest color. Never commit an unsigned or full-size poster: this repo is public.
 - 2026-12-30 — /projects/nyc-posters: redrew Sunset Park (one lion climbing for the greens). To swap one poster without the full `build.py` run and its map downloads, pass its PNG from flight-poster to `save_signed` in `watermark.py`.
 - 2026-12-31 — /films/stats: AMC A-List cost against per-ticket prices, from a static snapshot in `src/lib/a-list.ts` (0050). `export:test` still fails on main.
+- 2026-12-31 — /films/stats: the A-List comparison now assumes a free Stubs member, with half-price Tuesdays and Wednesdays, and uses prices from AMC's order history (0050).

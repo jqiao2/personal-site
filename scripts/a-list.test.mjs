@@ -23,6 +23,11 @@ assert.ok(Math.abs(y25.without + y26.without - all.without) < 0.01);
 
 assert.ok(Math.abs(all.without - all.paid - all.saved) < 0.01);
 
+// Full price less the Tuesday and Wednesday discount a free member gets.
+assert.equal(all.films, 112);
+
+assert.equal(all.without, 2344.01);
+
 assert.equal(aListStats(2023), null);
 
 console.log('a-list: ok', all, y25, y26);
