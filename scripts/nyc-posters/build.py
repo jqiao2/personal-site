@@ -64,14 +64,11 @@ RENAME = {
 BOROUGH = {'Jamaica Bay': 'Queens'}
 # Places with no poster of their own: the poster that speaks for them.
 ABSORB = {
-    'Great Kills Park': 'Great Kills',
-    'Howland Hook': 'Arlington',
     'Mount Hope': 'Tremont',
-    'New Dorp Beach': 'New Dorp',
     'North Riverdale': 'Riverdale',
-    'Port Ivory': 'Arlington',
-    'Shore Acres': 'Rosebank',
 }
+# Pediacities runs the park on west through a belt of cemeteries.
+FOREST_PARK = box(-73.871, 40.6945, -73.83, 40.72)
 # Drawn ones that may only take from certain neighborhoods, whatever else they overlap.
 ONLY_FROM = {
     'Annadale': ['Huguenot', 'Arden Heights', 'Woodrow'],
@@ -348,6 +345,7 @@ def neighborhoods(posters, geojson, roads, land, water):
         k = (BOROUGH.get(name, p['borough']), name)
         known[k] = known[k].union(g) if k in known else g
 
+    known['Queens', 'Forest Park'] = known['Queens', 'Forest Park'].intersection(FOREST_PARK)
     borough = {n: b for b, n in known}
     assert len(borough) == len(known), 'two boroughs share a neighborhood name'
     out = {n: known[b, n] for n, b in borough.items() if key(n) in posters}
