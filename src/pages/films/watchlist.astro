@@ -38,11 +38,12 @@ if (query.sort === 'shuffle' && query.seed == null) query.seed = 1 + Math.floor(
 // /api/films/watchlist/facets once the page has painted (see applyFacets in the
 // script) — per-film arrays that would roughly double this read, for a panel that
 // starts collapsed.
-const [{ films, total }, summary, isOwner, queued] = await Promise.all([
+const isOwner = await requireOwner(Astro.cookies);
+
+const [{ films, total }, summary, queued] = await Promise.all([
 	listWatchlistPage({ ...query, limit: BATCH }),
 	getWatchlistSummary(),
-	requireOwner(Astro.cookies),
-	listUpcomingQueue(5),
+	listUpcomingQueue(5, isOwner),
 ]);
 
 const hasMore = total > films.length;

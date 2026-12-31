@@ -7,13 +7,13 @@ export const prerender = false;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// GET    /api/films/screening-queue                        → public list, earliest first.
+// GET    /api/films/screening-queue                        → public list, earliest first (no venue on one still to come).
 // POST   /api/films/screening-queue { tmdbId, date, venue? } → (owner) schedule a film.
 // DELETE /api/films/screening-queue?tmdbId=123             → (owner) unschedule.
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ cookies }) => {
 	try {
-		return json({ queue: await listQueue() });
+		return json({ queue: await listQueue(await requireOwner(cookies)) });
 	} catch (e) {
 		return apiError(e instanceof Error ? e.message : 'failed to list', 500);
 	}

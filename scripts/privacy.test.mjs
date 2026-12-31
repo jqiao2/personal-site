@@ -8,7 +8,15 @@
 // src/lib/activity-privacy.ts, which is deliberately free of any database
 // import so this can run with no .env and no network.
 import assert from 'node:assert/strict';
-import { redactActivities, visitorQuery, defaultPrivate, onPublicHeatmap } from '../src/lib/activity-privacy.ts';
+import {
+	redactActivities,
+	visitorQuery,
+	defaultPrivate,
+	onPublicHeatmap,
+	visiblePolyline,
+	visitorStreams,
+} from '../src/lib/activity-privacy.ts';
+import { bounds, decodePolyline, encodePolyline, haversine, routePath } from '../src/lib/route-shape.ts';
 
 const ride = (over = {}) => ({
 	id: 7,
@@ -173,6 +181,65 @@ for (const value of [undefined, null, true, 'false', 0]) {
 	// The endpoints themselves: 09:00 is work, 17:00 is not.
 	assert.equal(at('2026-03-04T16:00:00Z', 0), true, 'Wed 09:00 exactly');
 	assert.equal(at('2026-03-05T00:00:00Z', 0), false, 'Wed 17:00 exactly');
+}
+
+// ---------------------------------------------------------------------------
+// A published route is shown without its two ends.
+// ---------------------------------------------------------------------------
+{
+	// 20 km due northeast and back, from a made-up door. The second door is a few
+	// meters from a cell's edge, where a plain cell would show the next step.
+	for (const door of [[40.0051, -100.0049], [40.00999, -100.00001]]) {
+		const out = Array.from({ length: 1000 }, (_, i) => [door[0] + i * 0.00013, door[1] + i * 0.00017]);
+		const track = [...out, ...out.toReversed()];
+		const box = bounds(track);
+
+		const published = ride({
+			private: false,
+			polyline: encodePolyline(track),
+			route_path: routePath(track),
+			start_lat: door[0],
+			start_lng: door[1],
+			end_lat: door[0],
+			end_lng: door[1],
+			bbox_w: box.w,
+			bbox_s: box.s,
+			bbox_e: box.e,
+			bbox_n: box.n,
+		});
+
+		const [seen] = redactActivities([published], false);
+		const [owned] = redactActivities([published], true);
+
+		assert.equal(owned, published, 'the owner keeps the whole route');
+		assert.equal(seen.title, published.title, 'a published ride keeps its title');
+
+		for (const key of Object.keys(seen).filter((k) => /^(start|end)_l|^bbox_/.test(k))) {
+			assert.equal(seen[key], null, `${key} reached a visitor`);
+		}
+
+		const near = (points) => Math.min(...points.map((p) => haversine(p, door)));
+		const shown = decodePolyline(seen.polyline);
+		assert.ok(near(shown) > 330, `the route comes within ${Math.round(near(shown))} m of the door`);
+		assert.ok(shown.length > track.length * 0.8, 'the rest of the route is kept');
+
+		// The thumbnail must not add the ends back. Its hidden share is cut and the
+		// rest is fitted to the box again, so the drawing still fills it.
+		const nums = seen.route_path.match(/-?[\d.]+/g).map(Number);
+		assert.notEqual(seen.route_path, published.route_path);
+		assert.ok(Math.min(...nums) >= 5.9 && Math.max(...nums) <= 94.1, 'the thumbnail fits its box');
+
+		const streams = visitorStreams({ latlng: track, time_s: track.map((_, i) => i) });
+		assert.equal(streams.latlng.length, track.length, 'samples stay aligned');
+		assert.ok(near(streams.latlng) > 330, 'the chart cursor stops short of the door');
+	}
+
+	// Never leaves the hidden cells: there is no route to show.
+	assert.equal(visiblePolyline(encodePolyline([[40.005, -100.005], [40.006, -100.006]])), null);
+	assert.equal(visitorStreams({ latlng: [[40.005, -100.005]] }).latlng, null);
+
+	// Nothing to place the thumbnail with, so nothing is drawn.
+	assert.equal(redactActivities([ride({ private: false })], false)[0].route_path, null);
 }
 
 console.log('privacy.test.mjs: ok');

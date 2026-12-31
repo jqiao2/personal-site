@@ -9,7 +9,7 @@
 //
 // The two stay in step through `screening_queue.google_event_id`: an event we
 // created is already in the table under its id, so the inbound parse skips it.
-import { supabaseAdmin, supabasePublic } from './supabase';
+import { supabaseAdmin } from './supabase';
 import { ensureMovieCached } from './films';
 import { searchMovies } from './tmdb';
 import { siteDay } from './day';
@@ -40,34 +40,36 @@ type QueueRow = {
 
 const SELECT = 'scheduled_date, venue, source, movies(tmdb_id, title, release_year, poster_path)';
 
-function toEntry(r: QueueRow): QueueEntry {
+/** A visitor learns where a screening was only once its day is over: a film, a
+ *  theater and a date still to come say where the owner will be. */
+function toEntry(r: QueueRow, isOwner: boolean): QueueEntry {
 	return {
 		tmdb_id: r.movies.tmdb_id,
 		title: r.movies.title,
 		release_year: r.movies.release_year,
 		poster_path: r.movies.poster_path,
 		scheduled_date: r.scheduled_date,
-		venue: r.venue,
+		venue: isOwner || r.scheduled_date < siteDay() ? r.venue : null,
 		source: r.source,
 	};
 }
 
 /** The whole queue, earliest scheduled first — powers the calendar page. */
-export async function listQueue(): Promise<QueueEntry[]> {
-	const { data, error } = await supabasePublic
+export async function listQueue(isOwner = false): Promise<QueueEntry[]> {
+	const { data, error } = await supabaseAdmin
 		.from('screening_queue')
 		.select(SELECT)
 		.order('scheduled_date', { ascending: true });
 
 	if (error) throw new Error(`listQueue failed: ${error.message}`);
 
-	return ((data ?? []) as unknown as QueueRow[]).map(toEntry);
+	return ((data ?? []) as unknown as QueueRow[]).map((r) => toEntry(r, isOwner));
 }
 
 /** Queued films from today onward, earliest first — powers the watchlist
  *  preview row (most-imminent → furthest out). */
-export async function listUpcomingQueue(limit = 5): Promise<QueueEntry[]> {
-	const { data, error } = await supabasePublic
+export async function listUpcomingQueue(limit = 5, isOwner = false): Promise<QueueEntry[]> {
+	const { data, error } = await supabaseAdmin
 		.from('screening_queue')
 		.select(SELECT)
 		.gte('scheduled_date', siteDay())
@@ -76,7 +78,7 @@ export async function listUpcomingQueue(limit = 5): Promise<QueueEntry[]> {
 
 	if (error) throw new Error(`listUpcomingQueue failed: ${error.message}`);
 
-	return ((data ?? []) as unknown as QueueRow[]).map(toEntry);
+	return ((data ?? []) as unknown as QueueRow[]).map((r) => toEntry(r, isOwner));
 }
 
 /** The calendar event title for a queued film. Kept in the AMC "{title} at

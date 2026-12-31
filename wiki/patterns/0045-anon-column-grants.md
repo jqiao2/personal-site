@@ -1,8 +1,8 @@
-# Anon reads go through column grants on logs, restaurant_visits and activities
+# Anon reads go through column grants on logs and restaurant_visits
 
 **Type:** failure-mode
-**Applies when:** a migration adds a column to `logs`, `restaurant_visits` or
-`activities`, or a visitor-facing read on one of them starts failing with
+**Applies when:** a migration adds a column to `logs` or
+`restaurant_visits`, or a visitor-facing read on one of them starts failing with
 "permission denied for column".
 
 ## What happens
@@ -11,9 +11,13 @@ Migration 0089 replaced the anon role's table-wide SELECT on these three tables
 with a column list, so the anon key can no longer read `private_note` /
 `private_notes`. Postgres can't revoke one column out of a table-wide grant, so a
 list is the only way. The catch: a column added later is invisible to anon
-**and to every `security_invoker` view built on the table** (`activity_list`,
-`restaurant_diary`, `logs_with_movie`, …) until something grants it. A view
+**and to every `security_invoker` view built on the table**
+(`restaurant_places`, …) until something grants it. A view
 that names the new column then fails for every visitor.
+
+0092 then took the anon role off `activities`, `restaurant_diary`,
+`logs_with_movie` and others altogether: see
+[0051](0051-owner-data-is-read-with-the-service-role.md).
 
 ## Fix
 

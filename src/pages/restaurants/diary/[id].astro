@@ -256,15 +256,16 @@ const paragraphs = (visit.review ?? '').split(/\n{2,}/).map((p) => p.trim()).fil
 
 		for (const [i, file] of files.entries()) {
 			text.textContent = `Uploading ${i + 1} of ${files.length}…`;
-			const p = await preparePhoto(file);
-			URL.revokeObjectURL(p.url);
-			const form = new FormData();
-			form.append('photo', p.file, p.file.name);
-			form.append('width', String(p.width));
-			form.append('height', String(p.height));
-			form.append('caption', '');
 
 			try {
+				const p = await preparePhoto(file);
+				URL.revokeObjectURL(p.url);
+				const form = new FormData();
+				form.append('photo', p.file, p.file.name);
+				form.append('width', String(p.width));
+				form.append('height', String(p.height));
+				form.append('caption', '');
+
 				const res = await fetch(url, { method: 'POST', body: form });
 
 				if (!res.ok) failures.push(`${file.name} (${res.status === 413 ? 'too large' : `HTTP ${res.status}`})`);

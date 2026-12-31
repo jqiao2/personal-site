@@ -15,10 +15,11 @@ import { starText, excerpt } from '../lib/format';
 // server:defer island's Astro.url is the island endpoint, not the page.
 const { pathname } = Astro.props as { pathname: string };
 
-const [stats, recent, isOwner] = await Promise.all([
+const isOwner = await requireOwner(Astro.cookies);
+
+const [stats, recent] = await Promise.all([
 	getRestaurantStats(),
-	listRecentVisits(25),
-	requireOwner(Astro.cookies),
+	listRecentVisits(25, isOwner),
 ]);
 
 const pending = isOwner ? await countPending() : 0;

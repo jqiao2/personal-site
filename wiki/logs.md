@@ -250,3 +250,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-31 — /films/stats: AMC A-List cost against per-ticket prices, from a static snapshot in `src/lib/a-list.ts` (0050). `export:test` still fails on main.
 - 2026-12-31 — /films/stats: the A-List comparison now assumes a free Stubs member, with half-price Tuesdays and Wednesdays, and uses prices from AMC's order history (0050).
 - 2026-12-31 — Ticket prices moved from a static file onto diary entries (0090) and are editable in the entry form; /films/stats sums them live (0050).
+- 2026-12-31 — Security fixes: owner-only data is read with the service role and redacted per caller (0051), login attempts are claimed in one database step, sessions are signed with the password too, uploads are always re-encoded, packages updated. Migration 0091 goes before the deploy, 0092 after it. `export:test` still fails on main.

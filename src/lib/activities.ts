@@ -1,7 +1,9 @@
 // Service layer for the activity log — the fourth section, and the first
-// whose records are ingested rather than typed. Reads go through the anon
-// client (the tables are publicly readable, RLS enabled, like the film and
-// restaurant logs); the writes here (updateActivity/deleteActivity) go through
+// whose records are ingested rather than typed. Reads go through the
+// service-role client: the anon key can't read these tables (0092), because
+// they hold private activities and exact start points. What a visitor may see is
+// decided in activity-privacy.ts, and every read here that takes `isOwner`
+// applies it and defaults to the visitor's copy. The writes here (updateActivity/deleteActivity) go through
 // the service-role client and are only ever called after requireOwner() at the
 // API-route/page layer, same convention as films.ts's writes.
 //
@@ -10,7 +12,7 @@
 // sportMeta() is the one place a sport's family is decided) and §8 (filters
 // and sorts, mirrored here as ActivityQuery/ACTIVITY_SORTS the way
 // WatchedQuery/isWatchedSort work in films.ts).
-import { supabaseAdmin, supabasePublic } from './supabase';
+import { supabaseAdmin } from './supabase';
 import { siteYear } from './day';
 import { sportMeta, type SportFamily } from './sports';
 import { decodePolyline, encodePolyline, mercator, simplify, splitOnGaps } from './route-shape';
@@ -56,7 +58,7 @@ function isDegraded(err: { code?: string; message?: string } | null): boolean {
 // returns them). Kept flat rather than nested; the pages reshape as needed.
 // ---------------------------------------------------------------------------
 
-import { HEATMAP_PUBLIC_BEFORE, onPublicHeatmap, redactActivities } from './activity-privacy';
+import { HEATMAP_PUBLIC_BEFORE, hideEndpoints, onPublicHeatmap, redactActivities, visiblePolyline, visitorStreams } from './activity-privacy';
 import type { SkiSegmentOverride } from './ski';
 import { computeExertion, type Thresholds } from './exertion';
 
@@ -100,7 +102,7 @@ export interface ActivityRow {
 	/**
 	 * The owner-only note, or null. `private_notes` is "never rendered publicly"
 	 * per the schema comment, and the data layer is where that line is held:
-	 * getActivity() selects the column only when passed `includePrivate` (the
+	 * getActivity() selects the column only when passed `isOwner` (the
 	 * owner check), over the service-role client. For every visitor read it is
 	 * left null and never fetched, so the text never reaches the process.
 	 */
@@ -436,7 +438,7 @@ async function personalBestIds(): Promise<Set<number>> {
 	const bestBySport = new Map<string, { id: number; distance: number }>();
 
 	for (let offset = 0; ; offset += PAGE) {
-		const { data, error } = await supabasePublic
+		const { data, error } = await supabaseAdmin
 			.from('activity_list')
 			.select('id, sport, distance_m')
 			.is('parent_id', null)
@@ -496,7 +498,7 @@ export async function listActivities(
 
 	if (prIds && prIds.size === 0) return { rows: [], total: 0 };
 
-	let req = supabasePublic.from('activity_list').select('*', { count: 'exact' });
+	let req = supabaseAdmin.from('activity_list').select('*', { count: 'exact' });
 
 	if (!query.includeChildren) req = req.is('parent_id', null);
 
@@ -586,7 +588,7 @@ export async function listActivityDays(
 ): Promise<ActivityDayWithActivities[]> {
 	const limit = opts.limit ?? 14;
 
-	let dayReq = supabasePublic
+	let dayReq = supabaseAdmin
 		.from('activity_days')
 		.select('*')
 		.order('local_date', { ascending: false })
@@ -607,7 +609,7 @@ export async function listActivityDays(
 
 	const dates = dayRows.map((d) => d.local_date);
 
-	const { data: activities, error: actErr } = await supabasePublic
+	const { data: activities, error: actErr } = await supabaseAdmin
 		.from('activity_list')
 		.select('*')
 		.in('local_date', dates)
@@ -650,7 +652,7 @@ export async function listDailyLoads(): Promise<{ date: string; load: number }[]
 	const out: { date: string; load: number }[] = [];
 
 	for (let offset = 0; ; offset += PAGE) {
-		const { data, error } = await supabasePublic
+		const { data, error } = await supabaseAdmin
 			.from('activity_days')
 			.select('local_date, total_exertion')
 			.order('local_date', { ascending: true })
@@ -739,13 +741,12 @@ const PUBLIC_ACTIVITY_COLUMNS = [
 ].join(', ');
 
 /**
- * One activity by id, in full. `private_notes` is null unless `includePrivate`
- * (the owner check, defaulting to false) is set — the note is fetched off the
- * base table with the service role only when the caller has proved it is the
- * owner, so a visitor's row never carries it. Null if it doesn't exist or is
- * soft-deleted.
+ * One activity by id, in full for the owner. A visitor (the default) gets null
+ * for a private one, and otherwise a row with no private note, no coordinates
+ * and a route without its two ends (hideEndpoints). Null if it doesn't exist or
+ * is soft-deleted.
  */
-export async function getActivity(id: number, includePrivate = false): Promise<ActivityRow | null> {
+export async function getActivity(id: number, isOwner = false): Promise<ActivityRow | null> {
 	// `tags` (0035), `private` (0043) and `hide_from_review` (0044) arrive in
 	// later migrations than the rest of the schema, so an environment behind on
 	// any of them gets the activity without them rather than a 404 for every
@@ -765,7 +766,7 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 	];
 
 	for (const [i, columns] of attempts.entries()) {
-		const { data, error } = await supabasePublic
+		const { data, error } = await supabaseAdmin
 			.from('activities')
 			.select(columns)
 			.eq('id', id)
@@ -808,8 +809,11 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 			extra_movies?: { tmdb_id: number; title: string }[] | null;
 		};
 
+		// Only an explicit false is public.
+		if (!isOwner && row.private !== false) return null;
+
 		return {
-			...row,
+			...(isOwner ? row : hideEndpoints(row)),
 			tags: row.tags ?? [],
 			private: row.private !== false,
 			hide_from_review: row.hide_from_review === true,
@@ -817,7 +821,7 @@ export async function getActivity(id: number, includePrivate = false): Promise<A
 			movie_tmdb_id: row.movie_tmdb_id ?? null,
 			movie_title: row.movie_title ?? null,
 			extra_movies: Array.isArray(row.extra_movies) ? row.extra_movies : [],
-			private_notes: includePrivate ? await getActivityPrivateNotes(id) : null,
+			private_notes: isOwner ? await getActivityPrivateNotes(id) : null,
 		};
 	}
 
@@ -839,9 +843,11 @@ async function getActivityPrivateNotes(id: number): Promise<string | null> {
 }
 
 /** The 1Hz-ish sample streams for one activity. Null when the activity has
- * none (no device data, or a GPS-less indoor session with no streams at all). */
-export async function getActivityStreams(id: number): Promise<ActivityStreams | null> {
-	const { data, error } = await supabasePublic
+ * none (no device data, or a GPS-less indoor session with no streams at all).
+ * A visitor's copy has no positions near the start or finish. Whether the
+ * activity is public at all is the caller's check, by way of getActivity. */
+export async function getActivityStreams(id: number, isOwner = false): Promise<ActivityStreams | null> {
+	const { data, error } = await supabaseAdmin
 		.from('activity_streams')
 		.select('*')
 		.eq('activity_id', id)
@@ -857,12 +863,14 @@ export async function getActivityStreams(id: number): Promise<ActivityStreams | 
 	// SAFETY: select('*') on activity_streams returns exactly these columns (migration 0070).
 	const row = data as PackedStreams & { activity_id: number; sample_count: number };
 
-	return { activity_id: row.activity_id, sample_count: row.sample_count, ...unpackStreams(row) };
+	const streams = { activity_id: row.activity_id, sample_count: row.sample_count, ...unpackStreams(row) };
+
+	return isOwner ? streams : visitorStreams(streams);
 }
 
 /** An activity's laps, in order. [] for an activity with none. */
 export async function listActivityLaps(id: number): Promise<ActivityLap[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_laps')
 		.select('*')
 		.eq('activity_id', id)
@@ -879,7 +887,7 @@ export async function listActivityLaps(id: number): Promise<ActivityLap[]> {
 /** A multisport parent's child legs (swim/T1/bike/T2/run…), in leg order.
  * [] for a standalone activity. */
 export async function listActivityChildren(parentId: number, isOwner = false): Promise<ActivityListRow[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_list')
 		.select('*')
 		.eq('parent_id', parentId)
@@ -915,7 +923,7 @@ function firstOfNextMonth(monthKey: string): string {
  * parent: a triathlon is one entry in the month, not three.
  */
 export async function listActivitiesForMonth(monthKey: string, isOwner = false): Promise<ActivityListRow[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_list')
 		.select('*')
 		.gte('local_date', `${monthKey}-01`)
@@ -986,7 +994,7 @@ export async function getActivityStats(isOwner = false): Promise<ActivityStats> 
 	const bySportFamily = new Map<SportFamily, number>();
 
 	for (let offset = 0; ; offset += PAGE) {
-		const { data, error } = await supabasePublic
+		const { data, error } = await supabaseAdmin
 			.from('activity_list')
 			.select('sport, local_date, distance_m, elevation_gain_m, moving_seconds, exertion')
 			.is('parent_id', null)
@@ -1055,7 +1063,7 @@ const THRESHOLD_FIELDS = [
 ] as const;
 
 export async function thresholdsOn(date: string): Promise<AthleteThresholds | null> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('athlete_thresholds')
 		.select('*')
 		.lte('effective_from', date)
@@ -1085,7 +1093,7 @@ export async function thresholdsOn(date: string): Promise<AthleteThresholds | nu
  *  /activities/athlete. There are a couple of dozen of these at most, so
  *  there is nothing to page. */
 export async function listThresholds(): Promise<AthleteThresholds[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('athlete_thresholds')
 		.select('*')
 		.order('effective_from', { ascending: false });
@@ -1157,7 +1165,7 @@ export async function upsertWeighIns(
 
 /** All gear, active first (retired_at null), then by kind/name. */
 export async function listGear(): Promise<ActivityGear[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_gear')
 		.select('*')
 		.order('retired_at', { ascending: true, nullsFirst: true })
@@ -1195,7 +1203,7 @@ export async function listActivityFacets(isOwner = false): Promise<ActivityFacet
 	const placeCounts = new Map<string, number>();
 
 	for (let offset = 0; ; offset += PAGE) {
-		const { data, error } = await supabasePublic
+		const { data, error } = await supabaseAdmin
 			.from('activity_list')
 			.select('sport, gear_id, gear_name, gear_nickname, start_place')
 			.is('parent_id', null)
@@ -1317,7 +1325,7 @@ export async function updateActivity(id: number, input: UpdateActivityInput): Pr
 	// so a save on a database without 0088 still goes through.
 	if (input.extraMovies !== undefined) patch.extra_movies = input.extraMovies.length ? input.extraMovies : null;
 
-	const current = await getActivity(id);
+	const current = await getActivity(id, true);
 
 	if (!current) return false;
 
@@ -1343,11 +1351,11 @@ export async function updateActivity(id: number, input: UpdateActivityInput): Pr
  * auto-detection (the score reverts with it).
  */
 export async function saveSkiSegments(id: number, override: SkiSegmentOverride[] | null): Promise<boolean> {
-	const activity = await getActivity(id);
+	const activity = await getActivity(id, true);
 
 	if (!activity) return false;
 
-	const [streams, thresholds] = await Promise.all([getActivityStreams(id), thresholdsOn(activity.local_date)]);
+	const [streams, thresholds] = await Promise.all([getActivityStreams(id, true), thresholdsOn(activity.local_date)]);
 
 	const ex = computeExertion(
 		{
@@ -1407,7 +1415,7 @@ export async function saveSkiSegments(id: number, override: SkiSegmentOverride[]
  * other leaves the gear reading permanently long.
  */
 export async function deleteActivity(id: number): Promise<boolean> {
-	const current = await getActivity(id);
+	const current = await getActivity(id, true);
 
 	if (!current) return false;
 
@@ -1533,7 +1541,7 @@ export async function listRoutePolylines(
 		// dropped `polyline` from the view (it was 72% of every feed row's egress)
 		// and this is one of the two readers the migration named. The view's other
 		// job here — hiding soft-deleted rows — is done by the deleted_at filter.
-		let req = supabasePublic
+		let req = supabaseAdmin
 			.from('activities')
 			.select('id, parent_id, local_date, sport, sub_sport, polyline, private')
 			.is('deleted_at', null)
@@ -1559,7 +1567,7 @@ export async function listRoutePolylines(
 	return visible
 		.filter((r) => !parents.has(r.id) && r.sub_sport !== 'indoor' && !sportMeta(r.sport).indoor)
 		.flatMap((r) =>
-			splitTrack(r.polyline).map((polyline) => ({
+			splitTrack((isOwner ? r.polyline : visiblePolyline(r.polyline)) ?? '').map((polyline) => ({
 				// A leg reports as its parent: the heatmap links a cell to
 				// /activities/all, which lists the triathlon, not its legs.
 				id: r.parent_id ?? r.id,

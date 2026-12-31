@@ -9,7 +9,7 @@ export const GET: APIRoute = async () => {
 	try {
 		const results = await getTrending();
 
-		return json(results, 200, { 'cache-control': 'public, max-age=3600' });
+		return json(results, 200, { 'cache-control': 'public, max-age=3600, s-maxage=3600' });
 	} catch (e) {
 		if (e instanceof TmdbError) return apiError(e.message, 502);
 

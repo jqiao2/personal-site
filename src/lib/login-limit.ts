@@ -2,15 +2,16 @@
 //
 // The site has one password and nothing else between a stranger and every
 // write endpoint, so unlimited guesses would make its length the only defense.
-// Failed attempts are recorded in `login_attempts` (0089) and counted before a
-// password is even compared:
+// Every attempt is recorded in `login_attempts` (0089) and counted before a
+// password is even compared, by claim_login_attempt (0091); a correct password
+// clears that address's rows. So what stays is the failures:
 //
-//   - PER_IP_MAX failures from one address inside WINDOW_MINUTES locks that
-//     address out until the oldest of them ages past the window.
-//   - GLOBAL_MAX failures from everywhere in the same window locks everyone
-//     out, which is what stops a guesser who rotates addresses. You stay
-//     signed in on your own devices for 30 days, so a lockout costs a stranger
-//     far more than it costs you.
+//   - PER_IP_MAX from one address inside WINDOW_MINUTES locks that address out
+//     until the oldest of them ages past the window.
+//   - GLOBAL_MAX from everywhere in the same window locks out every browser that
+//     has not signed in before, which is what stops a guesser who rotates
+//     addresses. A browser that has carries a signed cookie (DEVICE_COOKIE in
+//     auth.ts) and skips this cap, so a stranger can't use it to keep the owner out.
 //
 // The store is Postgres rather than memory because each serverless instance
 // has its own memory, and a guesser would simply be spread across them.
@@ -25,9 +26,6 @@ export const WINDOW_MINUTES = 15;
 export const PER_IP_MAX = 10;
 
 export const GLOBAL_MAX = 100;
-
-/** How long rows are kept: long enough to be useful when looking back. */
-const KEEP_HOURS = 24;
 
 /**
  * The caller's address as Vercel's edge saw it. `x-real-ip` and the first hop
@@ -45,40 +43,43 @@ export function clientIp(request: Request, clientAddress?: string): string {
 	return clientAddress || 'unknown';
 }
 
-/** True when this address (or the site as a whole) has used up its failures. */
-export async function isLockedOut(ip: string): Promise<boolean> {
-	const since = new Date(Date.now() - WINDOW_MINUTES * 60_000).toISOString();
+/**
+ * The key an address is counted under. An IPv6 customer holds a whole /64, so
+ * counting single addresses would give one guesser 2^64 fresh starts.
+ */
+export function addressKey(ip: string): string {
+	if (!ip.includes(':') || ip.includes('.')) return ip;
+	const [head, tail = ''] = ip.split('::');
+	const before = head ? head.split(':') : [];
+	const after = tail ? tail.split(':') : [];
+	const zeros = Array(Math.max(0, 8 - before.length - after.length)).fill('0');
 
-	const [mine, everyone] = await Promise.all([
-		supabaseAdmin
-			.from('login_attempts')
-			.select('id', { count: 'exact', head: true })
-			.eq('ip', ip)
-			.gte('at', since),
-		supabaseAdmin.from('login_attempts').select('id', { count: 'exact', head: true }).gte('at', since),
-	]);
-
-	if (mine.error || everyone.error) {
-		console.error('login rate limit unavailable, allowing attempt:', mine.error?.message ?? everyone.error?.message);
-
-		return false;
-	}
-
-	return (mine.count ?? 0) >= PER_IP_MAX || (everyone.count ?? 0) >= GLOBAL_MAX;
+	return `${[...before, ...zeros, ...after].slice(0, 4).join(':')}::/64`;
 }
 
-/** Record one wrong password, and drop rows too old to matter. */
-export async function recordFailure(ip: string): Promise<void> {
-	const { error } = await supabaseAdmin.from('login_attempts').insert({ ip });
+/**
+ * Take one of the tries left, or return false when there are none. Counted
+ * before the password is compared and in one locked database step, so a burst of
+ * parallel guesses can't all read the same count.
+ */
+export async function claimAttempt(ip: string, knownDevice: boolean): Promise<boolean> {
+	const { data, error } = await supabaseAdmin.rpc('claim_login_attempt', {
+		p_ip: addressKey(ip),
+		p_window_minutes: WINDOW_MINUTES,
+		p_ip_max: PER_IP_MAX,
+		p_site_max: knownDevice ? null : GLOBAL_MAX,
+	});
 
-	if (error) console.error('could not record failed login:', error.message);
+	if (error) {
+		console.error('login rate limit unavailable, allowing attempt:', error.message);
 
-	const cutoff = new Date(Date.now() - KEEP_HOURS * 3_600_000).toISOString();
+		return true;
+	}
 
-	await supabaseAdmin.from('login_attempts').delete().lt('at', cutoff);
+	return data === true;
 }
 
 /** A correct password clears that address's failures. */
 export async function clearFailures(ip: string): Promise<void> {
-	await supabaseAdmin.from('login_attempts').delete().eq('ip', ip);
+	await supabaseAdmin.from('login_attempts').delete().eq('ip', addressKey(ip));
 }
