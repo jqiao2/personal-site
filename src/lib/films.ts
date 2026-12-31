@@ -6,6 +6,7 @@ import { supabaseAdmin, supabasePublic } from './supabase';
 // The add-path hook that keeps the credit_* tables current as films are logged.
 // The credit collaboration network that reads those tables lives in films-credits.ts.
 import { syncFilmCredits } from './credit-sync';
+import type { PricedViewing } from './a-list';
 import { siteDay, siteYear } from './day';
 import { monthOf, shiftMonth, type MonthWatch } from './month-view';
 import {
@@ -171,6 +172,10 @@ export interface CreateLogInput {
 	venue?: string | null;
 	/** Presentation format name, e.g. "IMAX 70mm" (theater medium only). */
 	format?: string | null;
+	/** One seat plus fees, USD (theater medium only). */
+	ticketPrice?: number | null;
+	/** Covered by an AMC A-List membership (theater medium only). */
+	aList?: boolean;
 }
 
 /** Fields an edit can change on an existing diary log. Only the keys present are
@@ -189,6 +194,10 @@ export interface UpdateLogInput {
 	venue?: string | null;
 	/** Presentation format (theater medium only). */
 	format?: string | null;
+	/** One seat plus fees, USD (theater medium only); null clears it. */
+	ticketPrice?: number | null;
+	/** Covered by an AMC A-List membership (theater medium only). */
+	aList?: boolean;
 	/** Full replacement set of tag names. */
 	tags?: string[];
 	/** Full replacement set of friend names. */
@@ -396,6 +405,8 @@ export async function logFilm(input: CreateLogInput): Promise<LogFilmResult> {
 			medium,
 			theater_id: theaterId,
 			format_id: formatId,
+			ticket_price: inTheater ? (input.ticketPrice ?? null) : null,
+			a_list: inTheater && (input.aList ?? false),
 		})
 		.select('id')
 		.single();
@@ -538,7 +549,8 @@ async function replaceFriends(logId: number, names: string[] | undefined): Promi
 /**
  * Edit an existing (non-deleted) diary log. Applies only the provided fields.
  * `medium` follows the same rules as logging: a theater viewing resolves a
- * theater + format (defaulting to "Digital"), any other medium clears both.
+ * theater + format (defaulting to "Digital"), any other medium clears both, and
+ * the ticket with them.
  * `tags` / `friends`, when provided, replace the log's whole set. Returns false
  * when the log doesn't exist or is soft-deleted.
  */
@@ -557,6 +569,10 @@ export async function updateLog(id: number, input: UpdateLogInput): Promise<bool
 
 	if ('liked' in input) patch.liked = input.liked ?? false;
 
+	if ('ticketPrice' in input) patch.ticket_price = input.ticketPrice ?? null;
+
+	if ('aList' in input) patch.a_list = input.aList ?? false;
+
 	if ('medium' in input) {
 		const medium = input.medium?.trim() ? input.medium.trim().toLowerCase() : null;
 		const inTheater = medium === 'theater';
@@ -566,6 +582,11 @@ export async function updateLog(id: number, input: UpdateLogInput): Promise<bool
 		patch.medium = medium;
 		patch.theater_id = theaterId;
 		patch.format_id = formatId;
+
+		if (!inTheater) {
+			patch.ticket_price = null;
+			patch.a_list = false;
+		}
 	}
 
 	// The row must exist (and be live) before we touch columns, tags or friends.
@@ -978,6 +999,10 @@ export interface DiaryEntry {
 	theater: { name: string; city: string | null } | null;
 	/** Presentation format name (e.g. "IMAX 70mm"); theater viewings only. */
 	format: string | null;
+	/** One seat plus fees, USD; for A-List, what a free Stubs member would have paid. */
+	ticket_price: number | null;
+	/** Covered by an AMC A-List membership. */
+	a_list: boolean;
 	movie: {
 		tmdb_id: number;
 		title: string;
@@ -1013,7 +1038,7 @@ export async function getDiaryEntry(
 
 	const MOVIE_FULL = 'movies(tmdb_id, title, release_year, poster_path, backdrop_path, directors)';
 	const MOVIE_BASE = 'movies(tmdb_id, title, release_year, poster_path, backdrop_path)';
-	const HOW = 'medium, theaters(name, city), formats(name)';
+	const HOW = 'medium, ticket_price, a_list, theaters(name, city), formats(name)';
 
 	const tiers = [
 		`${BASE}, ${HOW}, ${MOVIE_FULL}`, // 0010 + 0008
@@ -1066,6 +1091,8 @@ export async function getDiaryEntry(
 		liked: boolean;
 		created_at: string;
 		medium?: string | null;
+		ticket_price?: number | null;
+		a_list?: boolean;
 		theaters?: { name: string; city: string | null } | { name: string; city: string | null }[] | null;
 		formats?: { name: string } | { name: string }[] | null;
 		movies: {
@@ -1095,6 +1122,8 @@ export async function getDiaryEntry(
 		medium: row.medium ?? null,
 		theater: theater ? { name: theater.name, city: theater.city } : null,
 		format: format ? format.name : null,
+		ticket_price: row.ticket_price ?? null,
+		a_list: row.a_list ?? false,
 		movie: {
 			tmdb_id: row.movies.tmdb_id,
 			title: row.movies.title,
@@ -1106,6 +1135,21 @@ export async function getDiaryEntry(
 		tags: (row.log_tags ?? []).map((lt) => lt.tags.name).sort(),
 		friends,
 	};
+}
+
+/** Every theater viewing with a known ticket price, for the A-List totals. */
+export async function listPricedViewings(): Promise<PricedViewing[]> {
+	// ponytail: one page; 128 rows after two years is far under the 1,000-row cap.
+	const { data, error } = await supabasePublic
+		.from('logs')
+		.select('watched_date, ticket_price, a_list')
+		.not('ticket_price', 'is', null)
+		.is('deleted_at', null)
+		.overrideTypes<PricedViewing[], { merge: false }>();
+
+	if (error) throw new Error(`listPricedViewings failed: ${error.message}`);
+
+	return data ?? [];
 }
 
 /**

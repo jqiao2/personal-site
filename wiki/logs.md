@@ -249,3 +249,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-30 — /projects/nyc-posters: redrew Sunset Park (one lion climbing for the greens). To swap one poster without the full `build.py` run and its map downloads, pass its PNG from flight-poster to `save_signed` in `watermark.py`.
 - 2026-12-31 — /films/stats: AMC A-List cost against per-ticket prices, from a static snapshot in `src/lib/a-list.ts` (0050). `export:test` still fails on main.
 - 2026-12-31 — /films/stats: the A-List comparison now assumes a free Stubs member, with half-price Tuesdays and Wednesdays, and uses prices from AMC's order history (0050).
+- 2026-12-31 — Ticket prices moved from a static file onto diary entries (0090) and are editable in the entry form; /films/stats sums them live (0050).
