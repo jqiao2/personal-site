@@ -2,7 +2,7 @@
 the (private) flight-poster repo. Run it again after adding a poster there.
 
 Writes:
-  public/nyc-posters/<slug>.webp      the posters, at 900x1200
+  public/nyc-posters/<slug>.webp      the posters, at 900x1200, signed (watermark.py)
   src/data/nyc-posters.json           a boundary per poster (GeoJSON)
   public/data/nyc-posters-base.json   land, parks and streets under them
 
@@ -32,6 +32,8 @@ from shapely.geometry import LineString, Point, Polygon, box, mapping, shape
 from shapely.ops import linemerge, polygonize, unary_union
 from shapely.strtree import STRtree
 from shapely.validation import make_valid
+
+from watermark import save_signed
 
 ROOT = Path(__file__).resolve().parents[2]
 CITY = box(-74.32, 40.48, -73.68, 40.94)
@@ -385,8 +387,7 @@ def main(poster_dir, pbf, geojson):
     out = ROOT / 'public/nyc-posters'
     out.mkdir(exist_ok=True)
     for name in names:
-        im = Image.open(files[key(name)]).convert('RGB')
-        im.resize((900, 1200), Image.LANCZOS).save(out / f'{slug(name)}.webp', quality=80, method=6)
+        save_signed(Image.open(files[key(name)]), out / f'{slug(name)}.webp')
     print(f'{len(names)} neighborhoods')
 
 
