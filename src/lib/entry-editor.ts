@@ -20,6 +20,9 @@ export interface EntryEditorInitial {
 	otherMedium: string;
 	venue: string;
 	format: string;
+	/** '' when no price is known. */
+	ticketPrice: string;
+	aList: boolean;
 	review: string;
 	/** The owner's private note. '' when there is none — and '' is also what a
 	 *  non-owner would get, because the page never loads the column for them. */
@@ -42,6 +45,8 @@ export interface StoredEntry {
 	medium: string | null;
 	theater: { name: string; city: string | null } | null;
 	format: string | null;
+	ticket_price: number | null;
+	a_list: boolean;
 	tags: string[];
 	friends: string[];
 }
@@ -63,6 +68,8 @@ export function toEditorInitial(entry: StoredEntry): EntryEditorInitial {
 		otherMedium: mediumKey === 'other' ? (entry.medium ?? '') : '',
 		venue: entry.theater ? [entry.theater.name, entry.theater.city].filter(Boolean).join(', ') : '',
 		format: entry.format ?? '',
+		ticketPrice: entry.ticket_price?.toFixed(2) ?? '',
+		aList: entry.a_list,
 		review: entry.review_text ?? '',
 		privateNote: entry.private_note ?? '',
 		tags: entry.tags,

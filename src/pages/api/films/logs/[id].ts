@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { supabaseAdmin } from '../../../../lib/supabase';
+import { parseTicketPrice } from '../../../../lib/a-list';
 import { updateLog, type UpdateLogInput } from '../../../../lib/films';
 import { requireOwner } from '../../../../lib/auth';
 import { json, apiError } from '../../../../lib/http';
@@ -7,7 +8,7 @@ import { json, apiError } from '../../../../lib/http';
 export const prerender = false;
 
 // PATCH /api/films/logs/123  (owner) — edit rating/review/private note/date/flags/
-//                                       medium/tags/friends.
+//                                       medium/ticket/tags/friends.
 // DELETE /api/films/logs/123 (owner) — soft-delete (sets deleted_at).
 
 export const PATCH: APIRoute = async ({ params, request, cookies }) => {
@@ -53,6 +54,16 @@ export const PATCH: APIRoute = async ({ params, request, cookies }) => {
 		input.venue = textOrNull(body.venue);
 		input.format = textOrNull(body.format);
 	}
+
+	if ('ticketPrice' in body) {
+		const ticketPrice = parseTicketPrice(String(body.ticketPrice ?? ''));
+
+		if (ticketPrice === undefined) return apiError('ticket price must be between 0 and 999.99', 400);
+
+		input.ticketPrice = ticketPrice;
+	}
+
+	if ('aList' in body) input.aList = Boolean(body.aList);
 
 	if ('tags' in body) {
 		input.tags = Array.isArray(body.tags) ? body.tags.map(String) : [];

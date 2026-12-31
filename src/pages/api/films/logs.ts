@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { parseTicketPrice } from '../../../lib/a-list';
 import { logFilm, listLogs } from '../../../lib/films';
 import { requireOwner } from '../../../lib/auth';
 import { json, apiError } from '../../../lib/http';
@@ -24,7 +25,8 @@ export const GET: APIRoute = async ({ url }) => {
 // Always marks the film watched; creates a dated diary log only when the entry
 // has content (rating/like/rewatch/review/tags/friends). Returns { watchedOnly, logId }.
 // Body: { tmdbId, watchedDate?, loggedDate?, rating?, reviewText?, privateNote?,
-//         rewatched?, liked?, tags?, friends? }
+//         rewatched?, liked?, tags?, friends?, medium?, venue?, format?,
+//         ticketPrice?, aList? }
 // `loggedDate` is the client's own calendar day — the diary date. Omitted, the
 // server falls back to the day in SITE_TZ.
 export const POST: APIRoute = async ({ request, cookies }) => {
@@ -48,6 +50,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 		return apiError('rating must be between 0.5 and 5.0 in 0.5 steps', 400);
 	}
 
+	const ticketPrice = parseTicketPrice(String(body.ticketPrice ?? ''));
+
+	if (ticketPrice === undefined) return apiError('ticket price must be between 0 and 999.99', 400);
+
 	try {
 		const result = await logFilm({
 			tmdbId,
@@ -63,6 +69,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 			medium: asText(body.medium),
 			venue: asText(body.venue),
 			format: asText(body.format),
+			ticketPrice,
+			aList: Boolean(body.aList),
 		});
 
 		return json(result, 201);
