@@ -27,6 +27,7 @@
     "privacy:test": "node --import ./scripts/ts-hook.mjs scripts/privacy.test.mjs",
     "month:test": "node --import ./scripts/ts-hook.mjs scripts/journal-month.test.mjs",
     "pins:test": "node --import ./scripts/ts-hook.mjs scripts/pins.test.mjs",
+    "a-list:test": "node --import ./scripts/ts-hook.mjs scripts/a-list.test.mjs",
     "film-lists:test": "node --import ./scripts/ts-hook.mjs scripts/film-list-sort.test.mjs",
     "places:import": "node --import ./scripts/ts-hook.mjs --env-file=.env scripts/import-place-source.mjs",
     "places:refresh": "node scripts/refresh-place-sources.mjs",

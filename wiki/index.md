@@ -55,3 +55,4 @@ add or update a pattern.
 | [0047](patterns/0047-film-list-maintained-from-outside.md) | A film list kept up to date from outside the site | strategy | a job outside the repo fills a film list, or inserts `movies` rows without TMDB access |
 | [0048](patterns/0048-subway-route-strip-rules.md) | How /subway's route strips are laid out | strategy | changing the /subway sidebar line diagrams, `subway-route-strip.ts`, or the regional rail data they draw |
 | [0049](patterns/0049-self-hosted-maplibre-basemap.md) | A MapLibre map on our own GeoJSON, with no tiles or key | strategy | a map of one city needs its own look, must render in a cloud container, or needs neighborhood boundaries |
+| [0050](patterns/0050-ticket-prices-from-order-emails.md) | Ticket prices come from order emails, matched to the film log | strategy | extending the A-List numbers on /films/stats, or pricing viewings from receipts |
