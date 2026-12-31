@@ -80,8 +80,8 @@ if (host && link && poster && hint) {
 		minZoom: 9,
 		maxZoom: 16,
 		maxBounds: [
-			[-74.32, 40.48],
-			[-73.68, 40.94],
+			[-74.75, 40.2],
+			[-73.3, 41.2],
 		],
 		attributionControl: false,
 		dragRotate: false,
