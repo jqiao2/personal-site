@@ -37,40 +37,66 @@ from watermark import save_signed
 
 ROOT = Path(__file__).resolve().parents[2]
 CITY = box(-74.32, 40.48, -73.68, 40.94)
+# The extract stops at the city line. Past it the turned map would show land where
+# there is open sea, so Raritan Bay and the Atlantic are filled in by eye.
+SEA = Polygon([(-74.25, 40.49), (-74.16, 40.45), (-74.02, 40.42), (-73.98, 40.3), (-73.97, 40), (-73.2, 40),
+               (-73.2, 40.63), (-73.67, 40.585), (-73.67, 40.49)])
 KX, KY = 84.4, 111.1  # km per degree here
 MAJOR = {'motorway', 'trunk', 'primary', 'secondary'}
 STREETS = MAJOR | {'tertiary', 'residential', 'unclassified', 'living_street'}
 # Pediacities' name: the poster's
 RENAME = {
+    'Arlington': 'Shooters Island',  # their Arlington is the islet offshore; ours is drawn
+    "Bull's Head": 'Bulls Head',
     'Claremont Village': 'Claremont',
     'Columbia St': 'Columbia Street',
     'Ditmars Steinway': 'Steinway',
     'East Morrisania': 'Crotona Park East',
+    'Emerson Hill': 'Willowbrook',  # the wrong side of the expressway; ours is drawn
     'Flushing Meadows Corona Park': 'Flushing Meadows',
     'Gramercy': 'Gramercy Park',
     'John F. Kennedy International Airport': 'JFK Airport',
     'LaGuardia Airport': 'LaGuardia',
     'Prospect-Lefferts Gardens': 'Prospect Lefferts Gardens',
+    'West Brighton': 'West New Brighton',
 }
 # Pediacities files the bay under Brooklyn; its poster says Queens.
 BOROUGH = {'Jamaica Bay': 'Queens'}
 # Places with no poster of their own: the poster that speaks for them.
 ABSORB = {
-    'Clason Point': 'Soundview',
+    'Great Kills Park': 'Great Kills',
+    'Howland Hook': 'Arlington',
     'Mount Hope': 'Tremont',
+    'New Dorp Beach': 'New Dorp',
     'North Riverdale': 'Riverdale',
-    'Unionport': 'Castle Hill',
+    'Port Ivory': 'Arlington',
+    'Shore Acres': 'Rosebank',
 }
-# Drawn ones that may only take from one neighborhood, whatever else they overlap.
+# Drawn ones that may only take from certain neighborhoods, whatever else they overlap.
 ONLY_FROM = {
-    'Edgewater Park': 'Throgs Neck',
-    'Greenwood Heights': 'Sunset Park',
-    'Harding Park': 'Clason Point',
-    'Hunters Point': 'Long Island City',
-    'Kingsbridge Heights': 'Kingsbridge',
-    'Murray Hill, Queens': 'Flushing',
-    'Queensbridge': 'Long Island City',
-    'Van Cortlandt Village': 'Kingsbridge',
+    'Annadale': ['Huguenot', 'Arden Heights', 'Woodrow'],
+    'Arlington': ['Mariners Harbor'],
+    'Edgewater Park': ['Throgs Neck'],
+    'Elm Park': ['Mariners Harbor'],
+    'Emerson Hill': ['Todt Hill'],
+    'Grasmere': ['Concord'],
+    'Greenwood Heights': ['Sunset Park'],
+    'Harding Park': ['Clason Point'],
+    'Heartland Village': ['New Springville'],
+    'Huguenot': ["Prince's Bay", 'Woodrow'],
+    'Hunters Point': ['Long Island City'],
+    'Kingsbridge Heights': ['Kingsbridge'],
+    'Livingston': ['Randall Manor'],
+    'Meiers Corners': ['Castleton Corners', 'Westerleigh'],
+    'Murray Hill, Queens': ['Flushing'],
+    'Queensbridge': ['Long Island City'],
+    'Randall Manor': ['West New Brighton'],
+    'Richmond Valley': ['Pleasant Plains', "Prince's Bay", 'Tottenville'],
+    'Sandy Ground': ['Charleston', 'Rossville', 'Woodrow'],
+    'Sunnyside, Staten Island': ['Castleton Corners'],
+    'Travis': ['Chelsea, Staten Island'],
+    'Van Cortlandt Village': ['Kingsbridge'],
+    'West New Brighton': ['Randall Manor'],
 }
 # Nothing drawn may take from these, poster or not.
 WHOLE = ['Bronx Park', 'Central Park', 'Crotona Park', 'Roosevelt Island']
@@ -79,6 +105,7 @@ MANHATTAN = (-74.03, 40.69, -73.9, 40.89)
 BROOKLYN = (-74.05, 40.57, -73.85, 40.695)
 BRONX = (-73.94, 40.79, -73.76, 40.92)
 QUEENS = (-73.97, 40.54, -73.7, 40.8)
+STATEN_ISLAND = (-74.26, 40.49, -74.05, 40.65)
 
 
 def key(name):
@@ -269,6 +296,48 @@ def drawn_queens(at):
     }
 
 
+def drawn_staten_island(at):
+    """Few edges here follow one street, so bare coordinates fill in between corners,
+    and ONLY_FROM trims the generous ones. One that Pediacities also has (Huguenot,
+    Randall Manor, West New Brighton) is added to what it has there."""
+    amboy, bard, hylan, terrace = 'Amboy Road', 'Bard Avenue', 'Hylan Boulevard', 'Richmond Terrace'
+    arbutus, henderson, slosson, victory = 'Arbutus Avenue', 'Henderson Avenue', 'Slosson Avenue', 'Victory Boulevard'
+    south, van_name, forest, rich_hill = 'South Avenue', 'Van Name Avenue', 'Forest Avenue', 'Richmond Hill Road'
+    page, foresthill, richmond = 'Page Avenue', 'Forest Hill Road', 'Richmond Avenue'
+    return {
+        # The south shore
+        'Annadale': [(-74.189, 40.539), at('Arden Avenue', 'Drumgoole Road West'), (-74.16, 40.547), (-74.145, 40.525),
+                     (-74.175, 40.518), at(arbutus, hylan), at(arbutus, amboy)],
+        'Huguenot': [(-74.199, 40.533), at('Huguenot Avenue', 'Drumgoole Road West'), (-74.189, 40.539),
+                     at(arbutus, amboy), at(arbutus, hylan), (-74.175, 40.515), (-74.188, 40.515), (-74.197, 40.529)],
+        'Sandy Ground': [(-74.225, 40.5345), (-74.225, 40.5455), (-74.212, 40.5455), (-74.2105, 40.5345)],
+        'Richmond Valley': [(-74.25, 40.536), (-74.217, 40.536), (-74.2225, 40.5265), (-74.2235, 40.5215), (-74.2243, 40.5165),
+                            at(page, amboy), at(page, 'Richmond Valley Road'), (-74.25, 40.5209)],
+        # The north shore
+        'Arlington': [(-74.19, 40.655), (-74.166, 40.655), at(south, terrace), at(south, forest), (-74.1666, 40.615),
+                      (-74.19, 40.615)],
+        'Elm Park': [(-74.1529, 40.65), at(van_name, terrace), at(van_name, forest), (-74.1547, 40.615),
+                     (-74.135, 40.615), (-74.135, 40.65)],
+        'Livingston': [(-74.1139, 40.65), at('Bement Avenue', terrace), (-74.1131, 40.6377), at(henderson, bard),
+                       at(henderson, 'Lafayette Avenue'), (-74.092, 40.641), (-74.092, 40.65)],
+        'Randall Manor': [at(henderson, bard), at(henderson, 'Lafayette Avenue'), (-74.093, 40.634), (-74.097, 40.6295),
+                          at(forest, bard)],
+        'West New Brighton': [(-74.1139, 40.65), at('Bement Avenue', terrace), (-74.1131, 40.6377),
+                              at(henderson, bard), at('Castleton Avenue', bard), at(forest, bard), (-74.1058, 40.62),
+                              (-74.135, 40.62), (-74.135, 40.65)],
+        # The hills and the middle of the island
+        'Meiers Corners': [(-74.15, 40.6165), (-74.1265, 40.6165), (-74.1265, 40.604), (-74.15, 40.604)],
+        'Sunnyside, Staten Island': [(-74.1196, 40.63), at(slosson, 'Martling Avenue'), at(slosson, victory),
+                                     (-74.116, 40.605), (-74.09, 40.605), (-74.09, 40.63)],
+        'Emerson Hill': [(-74.106, 40.62), (-74.106, 40.6065), (-74.0985, 40.603), (-74.085, 40.603), (-74.085, 40.62)],
+        'Grasmere': [(-74.0835, 40.612), (-74.0855, 40.603), (-74.089, 40.5995), (-74.096, 40.59), (-74.06, 40.59),
+                     (-74.06, 40.612)],
+        'Heartland Village': [(-74.17, 40.6), (-74.17, 40.5905), at(richmond, rich_hill), at(foresthill, rich_hill),
+                              (-74.14, 40.58), (-74.14, 40.6)],
+        'Travis': [(-74.215, 40.5965), (-74.17, 40.5965), (-74.17, 40.57), (-74.215, 40.57)],
+    }
+
+
 # --- Putting it together ------------------------------------------------------
 
 def neighborhoods(posters, geojson, roads, land, water):
@@ -279,7 +348,8 @@ def neighborhoods(posters, geojson, roads, land, water):
         k = (BOROUGH.get(name, p['borough']), name)
         known[k] = known[k].union(g) if k in known else g
 
-    borough = {n: b for b, n in known if b != 'Staten Island'}
+    borough = {n: b for b, n in known}
+    assert len(borough) == len(known), 'two boroughs share a neighborhood name'
     out = {n: known[b, n] for n, b in borough.items() if key(n) in posters}
     # Pediacities leaves off the island's north end.
     island = next(p for p in polys(land) if p.intersects(out['Roosevelt Island'].representative_point()))
@@ -290,15 +360,18 @@ def neighborhoods(posters, geojson, roads, land, water):
     for b, shapes in (('Manhattan', drawn_manhattan(Grid(roads, MANHATTAN).at)),
                       ('Brooklyn', drawn_brooklyn(Grid(roads, BROOKLYN).at)),
                       ('Bronx', drawn_bronx(Grid(roads, BRONX).at)),
-                      ('Queens', drawn_queens(Grid(roads, QUEENS).at))):
+                      ('Queens', drawn_queens(Grid(roads, QUEENS).at)),
+                      ('Staten Island', drawn_staten_island(Grid(roads, STATEN_ISLAND).at))):
         for name, corners in shapes.items():
             assert key(name) in posters, f'no poster for {name}'
             borough[name] = b
             cuts[name] = Polygon(corners).buffer(0).difference(taken)
             if name in ONLY_FROM:
-                cuts[name] = cuts[name].intersection(known[b, ONLY_FROM[name]])
+                cuts[name] = cuts[name].intersection(unary_union([known[b, n] for n in ONLY_FROM[name]]))
             taken = taken.union(cuts[name])
-    out = {n: (g if n in WHOLE else g.difference(taken)) for n, g in out.items()} | cuts
+    out = {n: (g if n in WHOLE else g.difference(taken)) for n, g in out.items()}
+    for name, cut in cuts.items():
+        out[name] = out[name].union(cut) if name in out else cut
     for name, into in ABSORB.items():
         assert key(name) not in posters, f'{name} has a poster now; take it out of ABSORB'
         out[into] = out[into].union(known[borough[name], name].difference(unary_union(list(out.values()))))
@@ -371,7 +444,7 @@ def main(poster_dir, pbf, geojson):
     base = {
         # Water is everything in the box that land then covers. Water as its own
         # shape, with every island a hole in it, is too much for MapLibre to fill.
-        'water': CITY,
+        'water': CITY.union(SEA),
         'land': ground,
         'park': shapely.MultiPolygon(polys(
             unary_union([p for p in parks if km2(p) > .02]).intersection(land).difference(water).simplify(0.0001))),

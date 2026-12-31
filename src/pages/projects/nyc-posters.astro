@@ -8,7 +8,7 @@ import Layout from '../../layouts/Layout.astro';
 
 const places = hoods.features.map((f) => f.properties);
 
-const boroughs = ['Manhattan', 'Brooklyn', 'Queens', 'Bronx'];
+const boroughs = ['Manhattan', 'Brooklyn', 'Queens', 'Bronx', 'Staten Island'];
 ---
 
 <Layout title="New York Posters" wide>
@@ -166,17 +166,26 @@ const boroughs = ['Manhattan', 'Brooklyn', 'Queens', 'Bronx'];
 	/* No room beside the map, so the poster goes under it. */
 	@media (max-width: 720px) {
 		.np {
-			display: block;
+			display: flex;
+			flex-direction: column;
+			gap: 0.75rem;
 			--np-h: 52vh;
 		}
 
-		.np__side {
-			margin-top: 0.75rem;
+		/* Six buttons don't fit on the map beside the zoom control. */
+		.np__zoom {
+			order: -1;
+			position: static;
+			flex-wrap: wrap;
+			gap: 0.35rem;
+			border: 0;
+			background: none;
 		}
 
-		/* All five have to clear the zoom control. */
-		.np__zoom button {
-			padding-inline: 0.35rem;
+		.np__zoom button,
+		.np__zoom button + button {
+			border: 1px solid var(--border);
+			background: var(--card);
 		}
 	}
 </style>
