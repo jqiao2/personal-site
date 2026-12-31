@@ -6,13 +6,13 @@ import { deleteVisit, getVisit, updateVisit } from '../../../../lib/restaurants'
 export const prerender = false;
 
 // GET /api/restaurants/visits/:id → one visit with its photographs.
-export const GET: APIRoute = async ({ params }) => {
+export const GET: APIRoute = async ({ params, cookies }) => {
 	const id = Number(params.id);
 
 	if (!Number.isInteger(id) || id <= 0) return apiError('bad id', 400);
 
 	try {
-		const visit = await getVisit(id);
+		const visit = await getVisit(id, await requireOwner(cookies));
 
 		return visit ? json({ visit }) : apiError('not found', 404);
 	} catch (e) {

@@ -50,13 +50,13 @@ const id = Number(Astro.params.id);
 
 if (!Number.isInteger(id) || id <= 0) return Astro.redirect('/restaurants/places');
 
-const detail = await getPlace(id);
+const isOwner = await requireOwner(Astro.cookies);
+
+const detail = await getPlace(id, isOwner);
 
 if (!detail) return new Response('Not found', { status: 404 });
 
 const { place, visits } = detail;
-
-const isOwner = await requireOwner(Astro.cookies);
 
 const [tagOptions, friendOptions] = isOwner ? await Promise.all([listTags(), listFriends()]) : [[], []];
 

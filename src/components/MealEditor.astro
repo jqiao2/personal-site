@@ -1260,7 +1260,11 @@ const config = {
 			const input = e.target as HTMLInputElement;
 
 			for (const file of Array.from(input.files ?? [])) {
-				state.photos.push({ kind: 'new', ...(await preparePhoto(file)) });
+				try {
+					state.photos.push({ kind: 'new', ...(await preparePhoto(file)) });
+				} catch (err) {
+					window.alert(err instanceof Error ? err.message : `Could not read ${file.name}.`);
+				}
 			}
 
 			input.value = '';

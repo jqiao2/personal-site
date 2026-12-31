@@ -11,12 +11,12 @@ import {
 export const prerender = false;
 
 // GET /api/restaurants/visits?limit=20 → the public diary, newest first.
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ url, cookies }) => {
 	const raw = Number.parseInt(url.searchParams.get('limit') ?? '20', 10);
 	const limit = Number.isFinite(raw) ? Math.min(100, Math.max(1, raw)) : 20;
 
 	try {
-		return json({ visits: await listRecentVisits(limit) });
+		return json({ visits: await listRecentVisits(limit, await requireOwner(cookies)) });
 	} catch (e) {
 		return apiError(e instanceof Error ? e.message : 'failed to list visits', 500);
 	}

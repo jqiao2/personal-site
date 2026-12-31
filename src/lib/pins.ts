@@ -16,6 +16,8 @@ import { supabaseAdmin } from './supabase';
 import type { JournalItem } from './journal-month';
 import { filmItems, mealItems, activityItems } from './journal-month';
 import { r2PublicUrl } from './r2';
+import type { ActivityListRow } from './activities';
+import { redactActivities } from './activity-privacy';
 import {
 	MAX_PINS,
 	PIN_TRACKS,
@@ -246,21 +248,12 @@ async function movePins(ids: number[], isOwner: boolean): Promise<JournalItem[]>
 
 	if (error) throw new Error(`movePins failed: ${error.message}`);
 
-	const rows = (data ?? []) as {
-		id: number;
-		sport: string;
-		title: string;
-		local_date: string;
-		started_at: string;
-		moving_seconds: number | null;
-		elapsed_seconds: number;
-		route_path: string | null;
-		private: boolean;
-		hide_from_review: boolean;
-	}[];
+	// SAFETY: select('*') on activity_list returns exactly these columns.
+	const rows = (data ?? []) as ActivityListRow[];
 
 	// Drop private/hidden entirely for a visitor — recent-journal.ts's rule.
-	return activityItems(rows.filter((a) => isOwner || activityVisibleToVisitor(a)));
+	// Redacting first trims the route drawn on a published one.
+	return activityItems(redactActivities(rows, isOwner).filter((a) => isOwner || activityVisibleToVisitor(a)));
 }
 
 /**

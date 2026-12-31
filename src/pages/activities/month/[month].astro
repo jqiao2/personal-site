@@ -23,7 +23,7 @@ import ActivityLayout from '../../../layouts/ActivityLayout.astro';
 import MonthPicker from '../../../components/MonthPicker.astro';
 import SiteHeader from '../../../components/SiteHeader.astro';
 import { listActivitiesForMonth } from '../../../lib/activities';
-import { supabasePublic } from '../../../lib/supabase';
+import { supabaseAdmin } from '../../../lib/supabase';
 import { siteDay } from '../../../lib/day';
 import {
 	ALPINE,
@@ -77,7 +77,7 @@ const query = monthQuery(aspect);
 // without a network round trip per tile. Degrades to an empty map rather than
 // throwing: a missing/un-migrated view must not 500 this page's picker.
 async function monthCounts(): Promise<Record<string, number>> {
-	const { data, error } = await supabasePublic.from('activity_months').select('month_key, activity_count');
+	const { data, error } = await supabaseAdmin.from('activity_months').select('month_key, activity_count');
 
 	if (error) return {};
 	const out: Record<string, number> = {};

@@ -44,6 +44,8 @@ const venue = entry.theater
 
 const inTheater = entry.medium === 'theater';
 
+const price = entry.ticket_price;
+
 const filmHref = `/films/movie/${movie.tmdb_id}`;
 
 // Every fact on the entry links to the "All films" grid pre-filtered by it, so a
@@ -99,7 +101,7 @@ const pinned = isOwner ? await isPinned('film', entry.id) : false;
 						<div class="how">
 							<div class="how__label">Medium</div>
 							<a class="how__medium" href={filterHref('medium', entry.medium ?? '')}>{medium}</a>
-							{inTheater && (venue || entry.format) && (
+							{inTheater && (venue || entry.format || price != null || entry.a_list) && (
 								<div class="how__theater">
 									{venue && (
 										<div>
@@ -111,6 +113,13 @@ const pinned = isOwner ? await isPinned('film', entry.id) : false;
 										<div>
 											<div class="how__sub">Format</div>
 											<a class="how__format" href={filterHref('format', entry.format)}>{entry.format}</a>
+										</div>
+									)}
+									{(price != null || entry.a_list) && (
+										<div>
+											<div class="how__sub">Ticket</div>
+											{price != null && <div class="how__cost">{price === 0 ? 'Free' : `$${price.toFixed(2)}`}</div>}
+											{entry.a_list && <div class="how__covered">Covered by A-List</div>}
 										</div>
 									)}
 								</div>
@@ -321,6 +330,16 @@ const pinned = isOwner ? await isPinned('film', entry.id) : false;
 		.how__sub {
 			letter-spacing: 1px;
 			margin-bottom: 3px;
+		}
+		.how__cost {
+			font-size: 13px;
+			color: #e9d9c4;
+			line-height: 1.35;
+		}
+		.how__covered {
+			font-size: 12px;
+			color: #a2857a;
+			line-height: 1.35;
 		}
 		.how__venue {
 			display: inline-block;

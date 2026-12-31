@@ -217,6 +217,14 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 							<input type="text" id="ee-format" placeholder="e.g. 35mm, IMAX, 70mm" autocomplete="off" />
 							<ul class="suggest" id="ee-format-suggest" hidden></ul>
 						</div>
+						<div>
+							<label class="lbl" for="ee-price">Ticket price ($)</label>
+							<input type="number" id="ee-price" min="0" max="999.99" step="0.01" inputmode="decimal" placeholder="e.g. 18.50" autocomplete="off" />
+						</div>
+						<label class="a-list">
+							<input type="checkbox" id="ee-a-list" />
+							Covered by A-List
+						</label>
 					</div>
 					<div class="other-field" id="ee-other-field" hidden>
 						<label class="lbl" for="ee-other">Other medium</label>
@@ -400,6 +408,7 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 	#ee-private,
 	#ee-venue,
 	#ee-format,
+	#ee-price,
 	#ee-other {
 		width: 100%;
 		background: #1c0d0e;
@@ -416,6 +425,7 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 	#ee-private:focus,
 	#ee-venue:focus,
 	#ee-format:focus,
+	#ee-price:focus,
 	#ee-other:focus {
 		border-color: #d9b45a;
 	}
@@ -760,6 +770,22 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 	.other-field {
 		margin-top: 12px;
 	}
+	.a-list {
+		display: flex;
+		align-items: center;
+		align-self: end;
+		gap: 9px;
+		min-height: 42px;
+		font-size: 13px;
+		color: #e9d9c4;
+		cursor: pointer;
+	}
+	.a-list input {
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		accent-color: #d9b45a;
+	}
 
 	/* Venue / format autocomplete (opens downward) */
 	.suggest-field {
@@ -1007,6 +1033,8 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 			otherMedium: string;
 			venue: string;
 			format: string;
+			ticketPrice: string;
+			aList: boolean;
 			review: string;
 			privateNote: string;
 			tags: string[];
@@ -1085,6 +1113,8 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 		const venueInput = $<HTMLInputElement>('ee-venue');
 		const formatInput = $<HTMLInputElement>('ee-format');
 		const otherInput = $<HTMLInputElement>('ee-other');
+		const priceInput = $<HTMLInputElement>('ee-price');
+		const aListInput = $<HTMLInputElement>('ee-a-list');
 		const venueSuggest = $<HTMLUListElement>('ee-venue-suggest');
 		const formatSuggest = $<HTMLUListElement>('ee-format-suggest');
 		const tagInput = $<HTMLInputElement>('ee-tag-input');
@@ -1527,6 +1557,8 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 				otherMedium: medium === 'other' ? otherInput.value.trim() : '',
 				venue: medium === 'theater' ? venueInput.value.trim() : '',
 				format: medium === 'theater' ? formatInput.value.trim() : '',
+				ticketPrice: medium === 'theater' ? priceInput.value : '',
+				aList: medium === 'theater' && aListInput.checked,
 				review: reviewInput.value.trim(),
 				privateNote: privateInput.value.trim(),
 				tags: [...tagField.get()].sort(),
@@ -1553,6 +1585,8 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 			friendField.set(init?.friends ?? []);
 			venueInput.value = init?.venue ?? '';
 			formatInput.value = init?.format ?? '';
+			priceInput.value = init?.ticketPrice ?? '';
+			aListInput.checked = init?.aList ?? false;
 			otherInput.value = init?.otherMedium ?? '';
 			reviewInput.value = init?.review ?? '';
 			privateInput.value = init?.privateNote ?? '';
@@ -1666,6 +1700,8 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 			medium: medium === 'other' ? otherInput.value.trim() || null : medium,
 			venue: medium === 'theater' ? venueInput.value.trim() || null : null,
 			format: medium === 'theater' ? formatInput.value.trim() || null : null,
+			ticketPrice: medium === 'theater' ? priceInput.value || null : null,
+			aList: medium === 'theater' && aListInput.checked,
 		});
 
 		const loginRedirect = () => {
@@ -1674,6 +1710,9 @@ const headTitle = mode === 'edit' ? 'Edit entry' : mode === 'log' ? 'Log a film'
 
 		save.addEventListener('click', async () => {
 			if (mode !== 'edit' && !tmdbId) return;
+
+			// An unreadable number reads back as '', which would save as "no price".
+			if (medium === 'theater' && !priceInput.reportValidity()) return;
 			save.disabled = true;
 			msg.className = 'save-msg';
 			msg.textContent = 'Saving…';

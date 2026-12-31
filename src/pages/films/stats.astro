@@ -1,7 +1,9 @@
 ---
 import BackLink from '../../components/BackLink.astro';
 import FilmLayout from '../../layouts/FilmLayout.astro';
-import { getFilmStats } from '../../lib/films';
+import { aListStats } from '../../lib/a-list';
+import { siteDay } from '../../lib/day';
+import { getFilmStats, listPricedViewings } from '../../lib/films';
 import { starText } from '../../lib/format';
 import SiteHeader from '../../components/SiteHeader.astro';
 import TasteSpace from '../../components/TasteSpace.astro';
@@ -18,7 +20,23 @@ const yearParam = Astro.url.searchParams.get('year');
 
 const scope = yearParam && yearParam !== 'all' && /^\d{4}$/.test(yearParam) ? Number(yearParam) : 'all';
 
-const [stats, taste, theaters] = await Promise.all([getFilmStats(scope), loadTasteSpace(scope), loadTheaterSpots(scope)]);
+const [stats, taste, theaters, priced] = await Promise.all([
+	getFilmStats(scope),
+	loadTasteSpace(scope),
+	loadTheaterSpots(scope),
+	listPricedViewings(),
+]);
+
+const aList = aListStats(stats.scope, priced, siteDay());
+
+const usd = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
+
+const aListCards = aList ? [
+	{ value: usd(aList.paid), label: 'Paid for A-List' },
+	{ value: usd(aList.without), label: 'Without A-List' },
+	{ value: usd(aList.saved), label: 'Saved' },
+	{ value: usd(aList.elsewhere), label: 'Other theaters' },
+] : [];
 
 const href = (key: number | 'all') => (key === 'all' ? '/films/stats' : `/films/stats?year=${key}`);
 
@@ -277,6 +295,31 @@ const people: { title: string; items: typeof stats.directors; param: string }[] 
 				</section>
 			)}
 
+			<!-- AMC A-List: what it cost against paying per ticket -->
+			{aList && (
+				<section class="block" data-alist>
+					<div class="block__head">
+						<div class="block__title">AMC A-List</div>
+						<div class="block__meta">
+							{aList.films} films · <span class="hl">{'$' + (aList.paid / aList.films).toFixed(2)}</span> each
+						</div>
+					</div>
+					<div class="metrics metrics--alist">
+						{aListCards.map((m) => (
+							<div class="metric">
+								<div class="metric__value">{m.value}</div>
+								<div class="metric__label">{m.label}</div>
+							</div>
+						))}
+					</div>
+					<p class="alist__note">
+						Without A-List is what a free Stubs member would pay: half-price Tuesdays and Wednesdays, matinee prices
+						and online fees. My seat only. Other theaters is {aList.elsewhereFilms} films paid for
+						separately.
+					</p>
+				</section>
+			)}
+
 			<TasteSpace points={taste} />
 
 			<TheaterMap spots={theaters.spots} unplaced={theaters.unplaced} />
@@ -503,6 +546,15 @@ const people: { title: string; items: typeof stats.directors; param: string }[] 
 			letter-spacing: 1.4px;
 			color: #a2857a;
 			margin-top: 8px;
+		}
+
+		.metrics--alist {
+			margin-bottom: 14px;
+		}
+		.alist__note {
+			margin: 0;
+			font-size: 12px;
+			color: #a2857a;
 		}
 
 		/* Section shell */

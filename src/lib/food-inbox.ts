@@ -223,7 +223,7 @@ export async function visitsOn(days: string[]): Promise<Map<string, DayVisit[]>>
 
 	if (days.length === 0) return byDay;
 
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('id, visited_on, restaurant_name, photo_count')
 		.in('visited_on', [...new Set(days)])

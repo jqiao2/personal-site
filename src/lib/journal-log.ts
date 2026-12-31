@@ -77,7 +77,7 @@ async function bookEntries(): Promise<LogEntry[]> {
 
 async function mealEntries(): Promise<LogEntry[]> {
 	const rows = await all<{ id: number; visited_on: string; created_at: string }>('meals', (a, b) =>
-		supabasePublic.from('restaurant_diary').select('id, visited_on, created_at').order('id').range(a, b),
+		supabaseAdmin.from('restaurant_diary').select('id, visited_on, created_at').order('id').range(a, b),
 	);
 
 	return rows.map((r) => ({ track: 'meal', key: String(r.id), day: r.visited_on, logged: r.created_at }));
@@ -91,7 +91,7 @@ async function moveEntries(isOwner: boolean): Promise<LogEntry[]> {
 		private: boolean | null;
 		hide_from_review: boolean | null;
 	}>('activities', (a, b) =>
-		supabasePublic
+		supabaseAdmin
 			.from('activity_list')
 			.select('id, local_date, started_at, private, hide_from_review')
 			.is('parent_id', null)

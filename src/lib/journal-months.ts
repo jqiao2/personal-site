@@ -14,10 +14,10 @@ import { TRACKS, type Track } from './journal-month';
 import { countWatchesByMonth } from './films';
 import { countReadingByMonth } from './books-queries';
 import { listMonthKeys } from './restaurants';
-import { supabasePublic } from './supabase';
+import { supabaseAdmin } from './supabase';
 
 async function activityMonths(): Promise<string[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('activity_months')
 		.select('month_key, activity_count');
 

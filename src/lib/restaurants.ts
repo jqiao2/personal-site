@@ -1,6 +1,8 @@
 // Service layer for the restaurant log, between the pages/API routes and
 // Supabase. Reads go through the anon client (the tables are publicly readable,
-// like the film log's); writes go through the service-role client and are only
+// like the film log's), except the visit diary: it carries who was there, which
+// the anon key can't read (0092), so it is read with the service role and
+// `visitsFor` takes the names out for a visitor. Writes go through the service-role client and are only
 // ever called after requireOwner().
 import { supabaseAdmin, supabasePublic } from './supabase';
 import { putPhoto, deletePhotoObject, r2PublicUrl } from './r2';
@@ -220,7 +222,7 @@ export async function getRestaurantStats(): Promise<RestaurantStats> {
 
 	const [places, visits, toTry] = await Promise.all([
 		supabasePublic.from('restaurant_places').select('id,name,visit_count').gt('visit_count', 0),
-		supabasePublic
+		supabaseAdmin
 			.from('restaurant_diary')
 			.select('restaurant_id,visited_on')
 			.order('visited_on', { ascending: false }),
@@ -253,10 +255,17 @@ export async function getRestaurantStats(): Promise<RestaurantStats> {
 	};
 }
 
-/** The hand-picked top four, in rank order. Fewer than four is normal. */
+/** Friends are owner-only everywhere on the site: a visitor's copy names nobody. */
+function visitsFor(rows: unknown[] | null, isOwner: boolean): DiaryVisit[] {
+	// SAFETY: every caller selects '*' from restaurant_diary, which is DiaryVisit.
+	const visits = (rows ?? []) as DiaryVisit[];
+
+	return isOwner ? visits : visits.map((v) => ({ ...v, friends: [] }));
+}
+
 /** The most recent visits, newest first, with their photographs attached. */
-export async function listRecentVisits(limit = 4): Promise<VisitDetail[]> {
-	const { data, error } = await supabasePublic
+export async function listRecentVisits(limit = 4, isOwner = false): Promise<VisitDetail[]> {
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('*')
 		.order('visited_on', { ascending: false })
@@ -265,7 +274,7 @@ export async function listRecentVisits(limit = 4): Promise<VisitDetail[]> {
 		.limit(limit);
 
 	if (error) throw new Error(error.message);
-	const visits = (data ?? []) as DiaryVisit[];
+	const visits = visitsFor(data, isOwner);
 	const photos = await photosForVisits(visits.map((v) => v.id));
 
 	return visits.map((v) => ({ ...v, photos: photos.get(v.id) ?? [] }));
@@ -535,7 +544,7 @@ export interface PlaceDetail {
 	visits: VisitDetail[];
 }
 
-export async function getPlace(id: number): Promise<PlaceDetail | null> {
+export async function getPlace(id: number, isOwner = false): Promise<PlaceDetail | null> {
 	const { data, error } = await supabasePublic
 		.from('restaurant_places')
 		.select(PLACE_COLUMNS)
@@ -546,7 +555,7 @@ export async function getPlace(id: number): Promise<PlaceDetail | null> {
 
 	if (!data) return null;
 
-	const { data: visitRows, error: visitError } = await supabasePublic
+	const { data: visitRows, error: visitError } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('*')
 		.eq('restaurant_id', id)
@@ -556,7 +565,7 @@ export async function getPlace(id: number): Promise<PlaceDetail | null> {
 
 	if (visitError) throw new Error(visitError.message);
 
-	const visits = (visitRows ?? []) as DiaryVisit[];
+	const visits = visitsFor(visitRows, isOwner);
 	const photos = await photosForVisits(visits.map((v) => v.id));
 
 	return {
@@ -565,8 +574,8 @@ export async function getPlace(id: number): Promise<PlaceDetail | null> {
 	};
 }
 
-export async function getVisit(id: number, includePrivate = false): Promise<VisitDetail | null> {
-	const { data, error } = await supabasePublic
+export async function getVisit(id: number, isOwner = false): Promise<VisitDetail | null> {
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('*')
 		.eq('id', id)
@@ -578,10 +587,10 @@ export async function getVisit(id: number, includePrivate = false): Promise<Visi
 	// The private note lives on the base table, never in the anon-readable
 	// restaurant_diary view — so a visitor's DiaryVisit can't carry it. Fetch it
 	// with the service role only once the caller has proved it is the owner.
-	const privateNote = includePrivate ? await getVisitPrivateNote(id) : null;
+	const privateNote = isOwner ? await getVisitPrivateNote(id) : null;
 	const photos = await photosForVisits([id]);
 
-	return { ...(data as DiaryVisit), private_note: privateNote, photos: photos.get(id) ?? [] };
+	return { ...visitsFor([data], isOwner)[0], private_note: privateNote, photos: photos.get(id) ?? [] };
 }
 
 /** The owner-only note for one visit, off the base table. Null if the column
@@ -610,8 +619,8 @@ export interface DiaryMonth {
 	places: number;
 }
 
-export async function listDiary(limit = 400): Promise<DiaryVisit[]> {
-	const { data, error } = await supabasePublic
+export async function listDiary(limit = 400, isOwner = false): Promise<DiaryVisit[]> {
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('*')
 		.order('visited_on', { ascending: false })
@@ -621,7 +630,7 @@ export async function listDiary(limit = 400): Promise<DiaryVisit[]> {
 
 	if (error) throw new Error(error.message);
 
-	return (data ?? []) as DiaryVisit[];
+	return visitsFor(data, isOwner);
 }
 
 export function groupByMonth(visits: DiaryVisit[]): DiaryMonth[] {
@@ -643,14 +652,14 @@ export function groupByMonth(visits: DiaryVisit[]): DiaryMonth[] {
 }
 
 /** Visits in one "YYYY-MM", oldest first — the month card reads forwards. */
-export async function listMonthVisits(key: string): Promise<VisitDetail[]> {
+export async function listMonthVisits(key: string, isOwner = false): Promise<VisitDetail[]> {
 	const [y, m] = key.split('-').map(Number);
 
 	if (!y || !m) return [];
 	const start = `${key}-01`;
 	const end = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
 
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('*')
 		.gte('visited_on', start)
@@ -660,7 +669,7 @@ export async function listMonthVisits(key: string): Promise<VisitDetail[]> {
 		.order('id');
 
 	if (error) throw new Error(error.message);
-	const visits = (data ?? []) as DiaryVisit[];
+	const visits = visitsFor(data, isOwner);
 	const photos = await photosForVisits(visits.map((v) => v.id));
 
 	return visits.map((v) => ({ ...v, photos: photos.get(v.id) ?? [] }));
@@ -668,7 +677,7 @@ export async function listMonthVisits(key: string): Promise<VisitDetail[]> {
 
 /** Every month that has a visit in it, newest first. */
 export async function listMonthKeys(): Promise<string[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('visited_on')
 		.order('visited_on', { ascending: false });
@@ -681,7 +690,7 @@ export async function listMonthKeys(): Promise<string[]> {
 
 /** Meals per month, "YYYY-MM" → count — the month picker's tile figures. */
 export async function countVisitsByMonth(): Promise<Record<string, number>> {
-	const { data, error } = await supabasePublic.from('restaurant_diary').select('visited_on');
+	const { data, error } = await supabaseAdmin.from('restaurant_diary').select('visited_on');
 
 	if (error) throw new Error(error.message);
 	const counts: Record<string, number> = {};
@@ -809,7 +818,7 @@ export async function previousVisits(placeIds: number[]): Promise<Map<number, Pr
 
 	if (ids.length === 0) return new Map();
 
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('restaurant_id, visited_on, rating, verdict, hearted')
 		.in('restaurant_id', ids)
@@ -841,7 +850,7 @@ export async function previousVisits(placeIds: number[]): Promise<Map<number, Pr
 }
 
 async function distinctTextArray(column: 'tags' | 'friends'): Promise<string[]> {
-	const { data, error } = await supabasePublic.from('restaurant_diary').select(column);
+	const { data, error } = await supabaseAdmin.from('restaurant_diary').select(column);
 
 	if (error) throw new Error(error.message);
 	const seen = new Map<string, string>();
@@ -865,7 +874,7 @@ export const listTags = () => distinctTextArray('tags');
  * visits each name appears on (once per visit); ties break alphabetically.
  */
 export async function listFriends(): Promise<string[]> {
-	const { data, error } = await supabasePublic.from('restaurant_diary').select('friends');
+	const { data, error } = await supabaseAdmin.from('restaurant_diary').select('friends');
 
 	if (error) throw new Error(error.message);
 	const count = new Map<string, number>();
@@ -891,7 +900,7 @@ export async function listFriends(): Promise<string[]> {
  * like friends are everywhere on the site. Commonest first, for the filter bar.
  */
 export async function listFriendFacets(): Promise<CuisineFacet[]> {
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('restaurant_id, friends');
 
@@ -917,7 +926,7 @@ export async function listFriendFacets(): Promise<CuisineFacet[]> {
 async function placeIdsForFriends(friends: string[]): Promise<Set<number>> {
 	const want = new Set(friends.map((f) => f.toLowerCase()));
 
-	const { data, error } = await supabasePublic
+	const { data, error } = await supabaseAdmin
 		.from('restaurant_diary')
 		.select('restaurant_id, friends');
 
