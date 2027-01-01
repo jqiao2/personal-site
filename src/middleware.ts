@@ -39,7 +39,7 @@
 // doesn't come from the owner's browser (the Strava cron, the Kindle sync, the
 // calendar sync), and OWNER_FRESH is what bounds that.
 import { defineMiddleware } from 'astro:middleware';
-import { MAX_AGE_SECONDS, requireOwner, WRITE_STAMP_COOKIE } from './lib/auth';
+import { COOKIE_NAME, MAX_AGE_SECONDS, OWNER_HINT_COOKIE, requireOwner, WRITE_STAMP_COOKIE } from './lib/auth';
 
 /** How long the CDN may serve a visitor's copy without re-rendering. A day: the
  *  site has ~5,000 unique detail URLs (every movie, place and activity), so a
@@ -108,6 +108,21 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 	// `requireOwner` is true without a cookie and the page really is the owner's.
 	if (await requireOwner(ctx.cookies)) {
 		res.headers.set('cache-control', `private, max-age=${OWNER_FRESH}`);
+
+		return res;
+	}
+
+	// The session died but its readable hint didn't (a new SESSION_SECRET, password
+	// or token format ends sessions early). The header trusts the hint, so it would
+	// show owner buttons whose editors weren't rendered, and hide "Log in". Clear
+	// what logout clears. The browser applies this before the header's inline
+	// script reads the cookie, so this very response already shows "Log in".
+	if (ctx.cookies.has(OWNER_HINT_COOKIE)) {
+		for (const name of [COOKIE_NAME, OWNER_HINT_COOKIE, WRITE_STAMP_COOKIE]) {
+			res.headers.append('set-cookie', `${name}=; Path=/; Max-Age=0`);
+		}
+
+		res.headers.set('cache-control', 'private, no-store');
 
 		return res;
 	}
