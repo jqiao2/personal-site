@@ -57,3 +57,4 @@ add or update a pattern.
 | [0049](patterns/0049-self-hosted-maplibre-basemap.md) | A MapLibre map on our own GeoJSON, with no tiles or key | strategy | a map of one city needs its own look, must render in a cloud container, or needs neighborhood boundaries |
 | [0050](patterns/0050-ticket-prices-from-order-emails.md) | Ticket prices come from order emails, matched to the film log | strategy | extending the A-List numbers on /films/stats, or pricing viewings from receipts |
 | [0051](patterns/0051-owner-data-is-read-with-the-service-role.md) | Data with an owner-only part is read with the service role, then redacted | strategy | reading or exposing activities, visits, friends or the screening queue, or rebuilding one of their views |
+| [0052](patterns/0052-owner-hint-outlives-the-session.md) | The owner hint can outlive the session | failure-mode | owner buttons show but do nothing, "Log in" is missing when signed out, or a change ends existing sessions |
