@@ -8,7 +8,8 @@ import Layout from '../../layouts/Layout.astro';
 // Projects that live on this site rather than in a repo, so they aren't in the
 // content collection — they're pages, and they link straight to the thing itself.
 // Kept out of the collection deliberately: an entry with id "credit-network"
-// would collide with the real /projects/credit-network route.
+// would collide with the real /projects/credit-network route. The journal (the
+// four logs and /month) has no row: it's part of the Personal Site entry.
 const interactive: {
 	href: string;
 	title: string;
@@ -19,17 +20,6 @@ const interactive: {
 	date: string;
 	ownerOnly?: boolean;
 }[] = [
-	{
-		// The four logs and their combined calendar are one build, so they read as
-		// one project here rather than four rows plus a fifth for the calendar.
-		// Links to the month-in-review page, which is where all four meet — the
-		// same place the site's own Journal tab points.
-		href: '/month',
-		date: '2026-11-12',
-		title: 'Journal',
-		tags: ['web', 'data viz'],
-		description: 'Films, books, meals and activities, logged and drawn together on one calendar.',
-	},
 	{
 		href: '/projects/credit-network',
 		date: '2026-09-16',
