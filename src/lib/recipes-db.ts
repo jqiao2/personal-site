@@ -1,13 +1,13 @@
-// Reads /recipes from Supabase, and pulls two files from the private jqiao2/recipes
-// repo into it: recipes.json, which Muse writes (it never sees the database), and
-// cookbook.json, the recipes from printed books.
+// Reads /recipes from Supabase, and pulls three files from the private jqiao2/recipes
+// repo into it: recipes.json and hiking-foods.json, which Muse writes (it never sees
+// the database), and cookbook.json, the recipes from printed books.
 import { supabaseAdmin } from './supabase';
-import { cookbookFile, recipesFile, type Recipe, type RecipeListing, type RecipesFile, type SkippedRecipe } from './recipes';
+import { cookbookFile, hikingFile, recipesFile, type Recipe, type RecipeListing, type RecipesFile, type SkippedRecipe } from './recipes';
 
 const SOURCE = 'https://api.github.com/repos/jqiao2/recipes/contents';
 
 const LISTING =
-	'id, title, creator, source_url, added, type, cuisine, tags, key_ingredients, ingredients, prep_minutes, cook_active_minutes, cook_waiting_minutes, completeness';
+	'id, title, creator, source_url, added, section, type, cuisine, tags, key_ingredients, ingredients, prep_minutes, cook_active_minutes, cook_waiting_minutes, completeness';
 
 // ponytail: reads all rows and filters in JS, and PostgREST stops at 1000 rows.
 // Move the filters into the query if the library gets near that.
@@ -38,7 +38,7 @@ export interface RecipeSyncResult {
 }
 
 /** Make the table match the parsed files. The repo is the source of truth and the
- *  site edits no recipes, so an id missing from both files is deleted, and a
+ *  site edits no recipes, so an id missing from every file is deleted, and a
  *  truncated file is put right by the next good one. A run that skipped an entry
  *  or read an empty file deletes no rows: the skipped entry may be one of them. */
 export async function saveRecipes(files: RecipesFile[]): Promise<RecipeSyncResult> {
@@ -75,7 +75,7 @@ export async function saveRecipes(files: RecipesFile[]): Promise<RecipeSyncResul
 	return { synced: recipes.length, removed, skipped };
 }
 
-async function fetchFile(name: string, format: typeof recipesFile | typeof cookbookFile): Promise<RecipesFile> {
+async function fetchFile(name: string, format: typeof recipesFile | typeof cookbookFile | typeof hikingFile): Promise<RecipesFile> {
 	const token = import.meta.env.RECIPES_GITHUB_TOKEN;
 
 	if (!token) throw new Error('RECIPES_GITHUB_TOKEN is not set');
@@ -93,9 +93,13 @@ async function fetchFile(name: string, format: typeof recipesFile | typeof cookb
 	return format.parse(await res.json());
 }
 
-/** Both files are read before anything is written, so a missing one changes nothing. */
+/** Every file is read before anything is written, so a missing one changes nothing. */
 export async function syncRecipes(): Promise<RecipeSyncResult> {
 	return saveRecipes(
-		await Promise.all([fetchFile('recipes.json', recipesFile), fetchFile('cookbook.json', cookbookFile)]),
+		await Promise.all([
+			fetchFile('recipes.json', recipesFile),
+			fetchFile('cookbook.json', cookbookFile),
+			fetchFile('hiking-foods.json', hikingFile),
+		]),
 	);
 }

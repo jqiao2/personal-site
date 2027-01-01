@@ -1,13 +1,16 @@
-// The recipe library: the recipes.json and cookbook.json formats, and the filters
-// on /recipes.
+// The recipe library: the recipes.json, cookbook.json and hiking-foods.json formats,
+// and the filters on /recipes.
 // No I/O here, so scripts/recipes.test.mjs can import it without Supabase env.
-// Muse owns the format: docs/RECIPES_FORMAT.md in the jqiao2/recipes repo.
+// Muse owns the formats: docs/RECIPES_FORMAT.md and docs/HIKING_FOODS_FORMAT.md in
+// the jqiao2/recipes repo.
 import { z } from 'astro/zod';
 
 export const COMPLETENESS_LABEL = {
 	full: 'Full recipe',
 	partial: 'Partial',
 	video: 'Video only',
+	researched: 'Researched',
+	idea: 'Idea only',
 } as const;
 
 const isHttps = (v: string): boolean => URL.canParse(v) && new URL(v).protocol === 'https:';
@@ -58,7 +61,30 @@ const recipeFields = z.object({
 	status: z.enum(['full', 'partial', 'video']),
 });
 
-function toRow({ status, source_links, notes, ...recipe }: z.output<typeof recipeFields>, added: string) {
+/** The columns only a hiking entry fills. Every row carries them: an upsert writes
+ *  null for a key that some of its rows lack. */
+interface HikingFields {
+	section: 'hiking' | null;
+	gear: string[];
+	trail_notes: string[];
+	/** What the reel shows, as opposed to the recipe researched from it. */
+	idea: string | null;
+	idea_ingredients: string[];
+	research_links: string[];
+}
+
+const NOT_HIKING: HikingFields = {
+	section: null,
+	gear: [],
+	trail_notes: [],
+	idea: null,
+	idea_ingredients: [],
+	research_links: [],
+};
+
+type RecipeFields = Omit<z.output<typeof recipeFields>, 'status'> & { status: keyof typeof COMPLETENESS_LABEL };
+
+function toRow({ status, source_links, notes, ...recipe }: RecipeFields, added: string, hiking = NOT_HIKING) {
 	return {
 		...recipe,
 		added,
@@ -67,6 +93,7 @@ function toRow({ status, source_links, notes, ...recipe }: z.output<typeof recip
 		completeness: status,
 		site_url: source_links.find(isHttps) ?? null,
 		note: notes.join(' ') || null,
+		...hiking,
 	};
 }
 
@@ -80,8 +107,87 @@ const cookbookSchema = recipeFields
 	.extend({ id: z.string().regex(/^[a-z0-9-]{13,60}$/), added: z.iso.date() })
 	.transform(({ added, ...entry }) => toRow(entry, added));
 
+const HIKING_STATUS = { full: 'full', 'idea-researched': 'researched', 'idea-only': 'idea' } as const;
+
+/** /recipes has no lunch or dinner type: those dishes are its mains. */
+const MEAL_TYPE = {
+	breakfast: 'breakfast',
+	lunch: 'main',
+	dinner: 'main',
+	dessert: 'dessert',
+	snack: 'snack',
+	drink: 'drink',
+} as const;
+
+/** One entry of hiking-foods.json: a dish seen in a reel, and a recipe for it that
+ *  usually came from other sites. One reel can hold several dishes, so the id is the
+ *  shortcode plus a dish slug. Ours gets a prefix, because the same reel can also be
+ *  in recipes.json and both go into one table. */
+const hikingSchema = z
+	.object({
+		id: z.string().regex(/^[\w-]{10,90}$/),
+		source_reel_id: recipeFields.shape.id,
+		title: recipeFields.shape.title,
+		creator: recipeFields.shape.creator,
+		source_url: recipeFields.shape.source_url,
+		source_links: recipeFields.shape.source_links,
+		meal: z.enum(['breakfast', 'lunch', 'dinner', 'dessert', 'snack', 'drink']),
+		status: z.enum(['full', 'idea-researched', 'idea-only']),
+		idea: optionalText,
+		reel_ingredients: lines.default([]),
+		researched_recipe: z
+			.object({
+				servings: z.union([z.string(), z.number()]).nullish(),
+				ingredients: lines,
+				steps: lines,
+			})
+			.nullish(),
+		key_ingredients: labels,
+		prep_minutes: minutes,
+		cook_active_minutes: minutes,
+		cook_waiting_minutes: minutes,
+		gear: lines.default([]),
+		trail_notes: lines.default([]),
+		tags: labels.default([]),
+		notes: lines.default([]),
+	})
+	.refine((e) => e.status === 'idea-only' || e.researched_recipe, 'needs a researched_recipe')
+	.transform(
+		({ source_reel_id, meal, status, idea, reel_ingredients, researched_recipe, gear, trail_notes, ...entry }) => {
+			const own = status === 'full';
+
+			return toRow(
+				{
+					...entry,
+					id: `hiking-${entry.id}`,
+					type: MEAL_TYPE[meal],
+					cuisine: null,
+					tags: entry.tags.filter((t) => t !== 'hiking'),
+					ingredients: researched_recipe?.ingredients ?? [],
+					steps: researched_recipe?.steps ?? [],
+					servings: researched_recipe?.servings?.toString() ?? null,
+					status: HIKING_STATUS[status],
+					// toRow reads these as the creator's own site, which only a full recipe links.
+					source_links: own ? entry.source_links : [],
+				},
+				postedOn(source_reel_id),
+				{
+					section: 'hiking',
+					gear,
+					trail_notes,
+					idea,
+					idea_ingredients: reel_ingredients,
+					research_links: own ? [] : entry.source_links.filter(isHttps),
+				},
+			);
+		},
+	);
+
 /** What the index reads: no method. */
-export type RecipeListing = Omit<Recipe, 'steps' | 'note' | 'site_url' | 'servings'>;
+export type RecipeListing = Omit<
+	Recipe,
+	'steps' | 'note' | 'site_url' | 'servings' | Exclude<keyof HikingFields, 'section'>
+>;
 
 /** Whether the recipe came from an Instagram post, so its creator is a handle. */
 export const isInstagram = (r: Pick<Recipe, 'source_url'>): boolean =>
@@ -122,7 +228,7 @@ export interface SkippedRecipe {
 
 const entryId = z.object({ id: z.string() });
 
-function parseEntries(schema: typeof recipeSchema | typeof cookbookSchema, entries: unknown[]) {
+function parseEntries(schema: typeof recipeSchema | typeof cookbookSchema | typeof hikingSchema, entries: unknown[]) {
 	const byId = new Map<string, Recipe>();
 
 	const skipped: SkippedRecipe[] = [];
@@ -150,6 +256,9 @@ export const recipesFile = z.array(z.unknown()).transform((entries) => parseEntr
 /** cookbook.json, read the same way. */
 export const cookbookFile = z.array(z.unknown()).transform((entries) => parseEntries(cookbookSchema, entries));
 
+/** hiking-foods.json, read the same way. */
+export const hikingFile = z.array(z.unknown()).transform((entries) => parseEntries(hikingSchema, entries));
+
 export type RecipesFile = z.output<typeof recipesFile>;
 
 type RecipeTimes = Pick<Recipe, 'prep_minutes' | 'cook_active_minutes' | 'cook_waiting_minutes'>;
@@ -173,6 +282,7 @@ export const TIME_LIMITS = [15, 30, 60] as const;
 
 export interface RecipeQuery {
 	q: string;
+	sections: string[];
 	types: string[];
 	cuisines: string[];
 	ingredients: string[];
@@ -187,6 +297,7 @@ export function parseRecipeQuery(params: URLSearchParams): RecipeQuery {
 
 	return {
 		q: params.get('q') ?? '',
+		sections: params.getAll('section'),
 		types: params.getAll('type'),
 		cuisines: params.getAll('cuisine'),
 		ingredients: params.getAll('ingredient'),
@@ -197,16 +308,17 @@ export function parseRecipeQuery(params: URLSearchParams): RecipeQuery {
 	};
 }
 
-/** Type and cuisine widen (any selected); ingredients and tags narrow (all selected). */
+/** Section, type and cuisine widen (any selected); ingredients and tags narrow (all selected). */
 export function filterRecipes(recipes: RecipeListing[], query: RecipeQuery): RecipeListing[] {
 	const terms = query.q.toLowerCase().split(/\s+/).filter(Boolean);
 
 	return recipes.filter((r) => {
-		const haystack = [r.title, r.creator, r.cuisine, ...r.tags, ...r.key_ingredients, ...r.ingredients]
+		const haystack = [r.title, r.creator, r.section, r.cuisine, ...r.tags, ...r.key_ingredients, ...r.ingredients]
 			.join(' ')
 			.toLowerCase();
 
 		return (
+			(!query.sections.length || (r.section != null && query.sections.includes(r.section))) &&
 			(!query.types.length || query.types.includes(r.type)) &&
 			(!query.cuisines.length || (r.cuisine != null && query.cuisines.includes(r.cuisine))) &&
 			query.ingredients.every((i) => r.key_ingredients.includes(i)) &&
@@ -290,6 +402,11 @@ export function recipeIndexView(recipes: RecipeListing[], params: URLSearchParam
 	return {
 		query,
 		shown,
+		sections: chips(
+			'section',
+			query.sections,
+			filterRecipes(recipes, { ...query, sections: [] }).flatMap((r) => r.section ?? []),
+		),
 		types: chips('type', query.types, filterRecipes(recipes, { ...query, types: [] }).map((r) => r.type)),
 		cuisines: chips(
 			'cuisine',
@@ -303,6 +420,7 @@ export function recipeIndexView(recipes: RecipeListing[], params: URLSearchParam
 		full,
 		active: [
 			...(query.q.trim() ? [{ label: `“${query.q.trim()}”`, href: link('q', []) }] : []),
+			...selection('section', query.sections),
 			...selection('type', query.types),
 			...selection('cuisine', query.cuisines),
 			...selection('ingredient', query.ingredients),

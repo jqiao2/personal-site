@@ -255,3 +255,4 @@ wiki across every iteration, even reverted ones).
 - 2026-12-31 — /projects/nyc-posters: added 19 parks, islands and shore neighborhoods (305 posters). Five of them had been folded into a neighbor in `ABSORB`, so those neighbors shrank back to their own boundary. Pediacities' Forest Park also covers the cemeteries west of it; build.py trims it to the park (0049). `export:test` still fails on main.
 - 2026-12-31 — /films "+ Log film" and "+ To watch" did nothing: #369 ended existing sessions but left the `owner` hint cookie. The middleware now clears a hint with no valid session (0052).
 - 2027-01-01 — /projects: folded the Journal row into Personal Site, whose page now links the four logs. `export:test` still fails on main.
+- 2027-01-01 — /recipes also mirrors hiking-foods.json: a `section` filter, gear, trail notes, and what the reel showed apart from the researched recipe. Migration 0093 goes before the deploy. `export:test` still fails on main.
