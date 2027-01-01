@@ -48,6 +48,7 @@ const view = recipeIndexView(recipes, Astro.url.searchParams);
 						<article class="entry">
 							<p class="entry__meta">
 								<time datetime={r.added}>{formatWatchedDate(r.added)}</time>
+								{r.section && <span>{r.section}</span>}
 								<span>{r.type}</span>
 								{r.cuisine && <span>{r.cuisine}</span>}
 								<span>{formatMinutes(total)}</span>
@@ -78,6 +79,7 @@ const view = recipeIndexView(recipes, Astro.url.searchParams);
 
 			<details class="filters" open data-active={view.active.length > 0 || undefined}>
 				<summary>Filters</summary>
+				<RecipeFilterGroup title="Section" chips={view.sections} />
 				<RecipeFilterGroup title="Type" chips={view.types} />
 				<RecipeFilterGroup title="Total time" chips={view.times} />
 				<RecipeFilterGroup title="Hands-on" chips={view.handsOn} />

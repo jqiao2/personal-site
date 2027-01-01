@@ -1,4 +1,4 @@
-// Pull recipes.json and cookbook.json from the recipes repo. Two callers, as with the Strava sync:
+// Pull the recipes repo's JSON files into the library. Two callers, as with the Strava sync:
 //   GET  — the daily Vercel cron (`Authorization: Bearer $CRON_SECRET`).
 //   POST — the owner's Sync button on /recipes.
 import type { APIRoute } from 'astro';

@@ -24,6 +24,11 @@ const facts = [
 	['Total', formatMinutes(totalMinutes(recipe))],
 	recipe.servings && ['Makes', recipe.servings],
 ].filter((f) => f !== false && f !== null) as [string, string][];
+
+const lists = [
+	{ title: 'Gear', items: recipe.gear.map((g) => g.charAt(0).toUpperCase() + g.slice(1)) },
+	{ title: 'On the trail', items: recipe.trail_notes },
+].filter((l) => l.items.length > 0);
 ---
 
 <Layout title={`${recipe.title} · Recipes`}>
@@ -31,6 +36,7 @@ const facts = [
 
 	<p class="meta">
 		<time datetime={recipe.added}>{formatWatchedDate(recipe.added)}</time>
+		{recipe.section && <a href={`/recipes?section=${encodeURIComponent(recipe.section)}`}>{recipe.section}</a>}
 		<a href={`/recipes?type=${encodeURIComponent(recipe.type)}`}>{recipe.type}</a>
 		{recipe.cuisine && <a href={`/recipes?cuisine=${encodeURIComponent(recipe.cuisine)}`}>{recipe.cuisine}</a>}
 		{recipe.completeness !== 'full' && <span class="tag">{COMPLETENESS_LABEL[recipe.completeness]}</span>}
@@ -77,6 +83,46 @@ const facts = [
 						<li>{s}</li>
 					))}
 				</ol>
+			</section>
+		)
+	}
+
+	{
+		lists.map(({ title, items }) => (
+			<section>
+				<h2>{title}</h2>
+				<ul>
+					{items.map((i) => (
+						<li>{i}</li>
+					))}
+				</ul>
+			</section>
+		))
+	}
+
+	{
+		recipe.idea && (
+			<section>
+				<h2>In the reel</h2>
+				<p class="text">{recipe.idea}</p>
+				{recipe.idea_ingredients.length > 0 && <p class="text">Shown: {recipe.idea_ingredients.join('; ')}.</p>}
+			</section>
+		)
+	}
+
+	{
+		recipe.research_links.length > 0 && (
+			<section>
+				<h2>Recipe researched from</h2>
+				<ul>
+					{recipe.research_links.map((href) => (
+						<li>
+							<a href={href} rel="noopener" target="_blank">
+								{new URL(href).hostname.replace(/^www\./, '')}
+							</a>
+						</li>
+					))}
+				</ul>
 			</section>
 		)
 	}
@@ -179,6 +225,9 @@ const facts = [
 	}
 	ol li {
 		margin-bottom: 0.6rem;
+	}
+	.text {
+		margin: 0 0 0.5rem;
 	}
 	.note {
 		margin: 1.5rem 0 0;

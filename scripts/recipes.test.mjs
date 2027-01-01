@@ -1,8 +1,8 @@
-// recipes.json and cookbook.json validation and the /recipes filters.
+// recipes.json, cookbook.json and hiking-foods.json validation and the /recipes filters.
 //
 // Run: node --import ./scripts/ts-hook.mjs scripts/recipes.test.mjs
 import assert from 'node:assert/strict';
-import { cookbookFile, creatorLabel, filterRecipes, groupIngredients, handsOnMinutes, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
+import { cookbookFile, creatorLabel, filterRecipes, groupIngredients, handsOnMinutes, hikingFile, parseRecipeQuery, recipeIndexView, recipesFile, totalMinutes } from '../src/lib/recipes.ts';
 
 const parseRecipes = (data) => recipesFile.parse(data);
 
@@ -81,6 +81,71 @@ assert.equal(book.skipped.length, 2, 'a slug needs a date, and a shortcode is no
 assert.equal(creatorLabel(book.recipes[0]), 'Jo Baker');
 
 assert.equal(creatorLabel(ok), '@zest');
+
+// A hiking entry keeps what the reel showed apart from the recipe researched for it.
+const hike = (o = {}) => ({
+	id: 'DdmFAorRxJM-made-up-stew',
+	source_reel_id: 'DdmFAorRxJM',
+	title: 'Made-up stew',
+	creator: '@trail',
+	source_url: 'https://www.instagram.com/reel/DdmFAorRxJM/',
+	section: 'hiking',
+	meal: 'dinner',
+	status: 'idea-researched',
+	idea: 'A stew on a stove.',
+	reel_ingredients: ['beans'],
+	researched_recipe: { servings: 2, ingredients: ['1 can beans'], steps: ['Heat.'] },
+	key_ingredients: ['bean'],
+	prep_minutes: 5,
+	cook_active_minutes: 5,
+	cook_waiting_minutes: 0,
+	gear: ['one pot'],
+	trail_notes: ['Keeps for days.'],
+	tags: ['hiking', 'dinner', 'one-pot'],
+	source_links: ['http://a.example', 'https://b.example'],
+	...o,
+});
+
+const hikes = hikingFile.parse([
+	hike(),
+	hike({ id: 'DdmFAorRxJM-own', status: 'full', meal: 'snack' }),
+	hike({ id: 'DdmFAorRxJM', status: 'idea-only', researched_recipe: null }),
+	hike({ id: 'DdmFAorRxJM-none', researched_recipe: null }),
+	hike({ id: 'DdmFAorRxJM-meal', meal: 'brunch' }),
+]);
+
+assert.equal(hikes.skipped.length, 2, 'a researched entry needs its recipe, and meals are a fixed set');
+
+const [researched, own, idea] = hikes.recipes;
+
+assert.equal(researched.id, 'hiking-DdmFAorRxJM-made-up-stew');
+
+assert.deepEqual(
+	[researched.section, researched.type, researched.completeness, researched.servings, researched.added],
+	['hiking', 'main', 'researched', '2', '2026-09-22'],
+);
+
+assert.deepEqual(researched.tags, ['dinner', 'one-pot']);
+
+assert.deepEqual(researched.ingredients, ['1 can beans']);
+
+assert.deepEqual(researched.idea_ingredients, ['beans']);
+
+assert.deepEqual([researched.site_url, researched.research_links], [null, ['https://b.example']], 'not the creator\'s site');
+
+assert.deepEqual([own.site_url, own.research_links, own.completeness], ['https://b.example', [], 'full']);
+
+assert.deepEqual([idea.completeness, idea.steps], ['idea', []]);
+
+assert.notEqual(idea.id, ok.id, 'the same reel can be in both files');
+
+assert.deepEqual(Object.keys(researched).sort(), Object.keys(ok).sort(), 'an upsert nulls a key some rows lack');
+
+const withHikes = recipeIndexView([ok, ...hikes.recipes], new URLSearchParams('section=hiking&type=main'));
+
+assert.deepEqual(withHikes.shown.map((r) => r.id), [researched.id, idea.id]);
+
+assert.deepEqual(withHikes.sections.map((c) => [c.label, c.count, c.on]), [['hiking', 2, true]]);
 
 // "Group: item" lines go under their heading; the rest come first, wherever they were.
 assert.deepEqual(
